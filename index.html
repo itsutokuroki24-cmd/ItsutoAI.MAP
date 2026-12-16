@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#090f1d" />
-  <title>Gemini回答整理マップ v9 - フルスクリーンキャンバス・コンテキストパネル自動収納</title>
+  <title>Gemini回答整理マップ v11 - 選択ツリー限定コンパクト周囲整列・親移動連動</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
@@ -36,6 +36,11 @@
       z-index: 40 !important;
       transform: scale(1.015);
     }
+    .node-card.is-resizing {
+      transition: none !important;
+      box-shadow: 0 0 0 3.5px #a855f7, 0 24px 48px -6px rgba(168, 85, 247, 0.55) !important;
+      z-index: 42 !important;
+    }
     .node-card.is-inline-editing {
       box-shadow: 0 0 0 3.5px #facc15, 0 24px 48px -6px rgba(250, 204, 21, 0.45) !important;
       z-index: 35 !important;
@@ -53,8 +58,50 @@
       box-shadow: 0 0 0 3px #f59e0b, 0 0 28px rgba(245, 158, 11, 0.55) !important;
       z-index: 18 !important;
     }
-    .node-dimmed { opacity: 0.72; }
+    .node-linking-source {
+      box-shadow: 0 0 0 4px #6366f1, 0 0 32px rgba(99, 102, 241, 0.65) !important;
+      z-index: 30 !important;
+    }
+    .node-link-candidate {
+      box-shadow: 0 0 0 2.5px dashed #38bdf8, 0 12px 28px rgba(56, 189, 248, 0.25) !important;
+      cursor: crosshair !important;
+    }
+    .node-link-candidate:hover {
+      box-shadow: 0 0 0 4px #38bdf8, 0 16px 36px rgba(56, 189, 248, 0.5) !important;
+    }
+    .node-dimmed { opacity: 0.74; }
     .node-default { box-shadow: 0 10px 24px -4px rgba(2, 6, 23, 0.82); }
+
+    /* 四隅リサイズハンドル */
+    .resize-handle {
+      position: absolute;
+      width: 28px;
+      height: 28px;
+      z-index: 25;
+      touch-action: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .resize-handle-nw { top: -6px; left: -6px; cursor: nwse-resize; }
+    .resize-handle-ne { top: -6px; right: -6px; cursor: nesw-resize; }
+    .resize-handle-sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
+    .resize-handle-se { bottom: -4px; right: -4px; cursor: nwse-resize; }
+
+    .resize-corner-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      background: rgba(148, 163, 184, 0.35);
+      border: 1.5px solid rgba(226, 232, 240, 0.55);
+      transition: background 0.15s ease, transform 0.15s ease;
+    }
+    .resize-handle:hover .resize-corner-dot,
+    .resize-handle:active .resize-corner-dot {
+      background: #a855f7;
+      border-color: #f3e8ff;
+      transform: scale(1.25);
+    }
 
     @keyframes dashFlow { to { stroke-dashoffset: -24; } }
     .edge-active { stroke-dasharray: 6 6; animation: dashFlow 1.1s linear infinite; }
@@ -75,7 +122,7 @@
 <body>
   <div id="app-shell">
 
-    <!-- スリムなトップヘッダーバー（通常時は検索窓・下部ドックを隠して広く表示） -->
+    <!-- スリムなトップヘッダーバー -->
     <header class="bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-2.5 sm:px-4 py-1.5 flex items-center justify-between gap-1.5 z-30 shrink-0">
       <div class="flex items-center gap-2 min-w-0">
         <div class="w-7 h-7 rounded-xl bg-gradient-to-br from-cyan-500 to-emerald-600 flex items-center justify-center shadow-md shadow-cyan-500/20 shrink-0">
@@ -89,7 +136,7 @@
         </div>
       </div>
 
-      <!-- 右側：元に戻す/進む ＋ 新規テーマ ＋ 円形整列 ＋ 保存・管理 -->
+      <!-- 右側：元に戻す/進む ＋ 新規テーマ ＋ 選択枝周囲整列 ＋ 保存・管理 -->
       <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
         <div class="flex items-center gap-0.5 bg-slate-950/90 border border-slate-700/90 rounded-xl p-0.5 shrink-0">
           <button type="button" id="btn-undo" title="元に戻す (Ctrl+Z)" disabled class="px-2 py-1 rounded-lg text-xs font-bold text-slate-200 hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none transition flex items-center gap-1">
@@ -103,17 +150,17 @@
           </button>
         </div>
 
-        <button type="button" id="btn-new-root" title="新しいテーマ（起点ノード）を追加・入力パネルを開く" class="px-2.5 py-1.5 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold shadow-sm transition flex items-center gap-1">
+        <button type="button" id="btn-new-root" title="新しいテーマ（起点ノード）をすぐ近くに追加" class="px-2.5 py-1.5 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold shadow-sm transition flex items-center gap-1">
           <span>+</span>
           <span>新規テーマ</span>
         </button>
 
-        <button type="button" id="btn-auto-layout" title="円形状に放射ツリー自動整列" class="px-2 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 text-xs font-medium border border-slate-700 transition flex items-center gap-1">
+        <button type="button" id="btn-auto-layout" title="他のカードは動かさず、選択中のカードにつながるツリーだけを周囲にコンパクト整列" class="px-2 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 text-xs font-medium border border-slate-700 transition flex items-center gap-1">
           <span class="text-sky-400">✺</span>
-          <span class="hidden sm:inline">円形整列</span>
+          <span class="hidden sm:inline">周囲整列</span>
         </button>
 
-        <button type="button" id="btn-open-backup" title="JSON保存・復元・全消去" class="px-2 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-semibold shadow-sm transition">
+        <button type="button" id="btn-open-backup" title="JSON統合マージ・保存・一括JSON化プロンプト" class="px-2 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-semibold shadow-sm transition">
           保存・管理
         </button>
       </div>
@@ -131,6 +178,13 @@
 
         <!-- トースト通知 -->
         <div id="toast-msg" class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-emerald-600 text-white text-xs font-bold shadow-xl transition-opacity max-w-[92vw] text-center"></div>
+
+        <!-- 親カード選択バナー（別カード同士をつなぐモード中） -->
+        <div id="linking-banner" class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-40 px-3.5 py-2 rounded-2xl bg-indigo-950/95 border-2 border-indigo-400 text-indigo-100 text-xs font-bold shadow-2xl flex items-center gap-2.5 max-w-[94vw]">
+          <span class="w-2.5 h-2.5 rounded-full bg-indigo-400 animate-ping shrink-0"></span>
+          <span id="linking-banner-text" class="truncate">親にしたいカードをタップしてください</span>
+          <button type="button" id="btn-cancel-linking" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold shrink-0">キャンセル</button>
+        </div>
 
         <!-- 右下：広域ズームコントロール -->
         <div class="absolute bottom-3 right-3 z-20 flex items-center gap-1 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 p-1 rounded-xl shadow-xl">
@@ -259,7 +313,9 @@
       </div>
 
       <div class="px-4 py-3 border-t border-slate-800 bg-slate-950/80 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div class="flex items-center gap-1.5">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button type="button" id="btn-detail-link" class="px-2.5 py-1.5 rounded-xl bg-indigo-950/80 hover:bg-indigo-900 text-indigo-300 border border-indigo-700/60 text-[11px] font-semibold">🔗 親とつなぐ</button>
+          <button type="button" id="btn-detail-unlink" class="hidden px-2.5 py-1.5 rounded-xl bg-purple-950/80 hover:bg-purple-900 text-purple-300 border border-purple-700/60 text-[11px] font-semibold">✂ 親と切り離す</button>
           <button type="button" id="btn-delete-single" class="px-2.5 py-1.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 text-rose-300 border border-rose-800/60 text-[11px] font-semibold">単体削除</button>
           <button type="button" id="btn-delete-subtree" class="px-2.5 py-1.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 text-rose-300 border border-rose-800/60 text-[11px] font-semibold">枝ごと削除</button>
         </div>
@@ -309,25 +365,71 @@
     </div>
   </div>
 
-  <!-- モーダル3：バックアップ・JSON管理モーダル -->
-  <div id="backup-modal" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md hidden items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-md p-5 space-y-4 shadow-2xl">
-      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-        <h2 class="text-sm font-bold text-slate-100">完全ローカル保存・バックアップ管理</h2>
+  <!-- モーダル3：保存・JSON統合マージ・一括JSON変換プロンプトモーダル -->
+  <div id="backup-modal" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md hidden items-center justify-center p-3 sm:p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-lg p-4 sm:p-5 space-y-4 shadow-2xl max-h-[92dvh] flex flex-col">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3 shrink-0">
+        <h2 class="text-sm font-bold text-slate-100">保存・JSON統合マージ・AI一括ツリー化</h2>
         <button type="button" id="btn-close-backup" class="text-slate-400 hover:text-white">✕</button>
       </div>
-      <div class="bg-emerald-950/40 border border-emerald-700/40 rounded-2xl p-3 text-xs text-emerald-200 leading-relaxed">
-        🔒 <strong>プライバシー保護（完全ローカル動作）</strong><br/>
-        外部API通信やクラウド送信は一切行いません。テキスト・画像・添付ファイルはすべてお使いの端末のブラウザ内（IndexedDB / LocalStorage）にのみ保存されます。
+
+      <div class="overflow-y-auto space-y-4 custom-scroll flex-1 pr-1">
+        <!-- 1. AIに長い会話を一気にツリーJSON化させる指示文コピー -->
+        <div class="bg-indigo-950/45 border border-indigo-500/40 rounded-2xl p-3.5 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-indigo-200">🤖 長い会話をGeminiに一気にツリーJSON化させる</span>
+          </div>
+          <p class="text-[11px] text-slate-300 leading-relaxed">
+            公式Geminiのチャット末尾に下の指示文を貼り付けると、これまでの会話全体がツリー構造のJSONとして出力されます。出力されたJSONを下の枠に貼れば今のマップに合体できます。
+          </p>
+          <button type="button" id="btn-copy-json-prompt" class="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 active:scale-95 text-white text-xs font-bold shadow transition">
+            📋 会話一括JSON変換プロンプトをコピー
+          </button>
+        </div>
+
+        <!-- 2. 既存ツリーへのJSON追加統合（マージ） -->
+        <div class="bg-slate-950/80 border border-emerald-600/40 rounded-2xl p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-emerald-300">🔗 今のツリーにJSONを追加統合（マージ）</span>
+            <label class="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] font-bold cursor-pointer transition">
+              📂 JSONファイル合体
+              <input type="file" id="input-merge-json-file" accept=".json" class="hidden" />
+            </label>
+          </div>
+
+          <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none">
+            <input type="checkbox" id="chk-merge-under-selected" checked class="rounded accent-emerald-500 w-3.5 h-3.5" />
+            <span id="merge-target-label">選択中のカードの子としてつなげる（未チェック時は新規テーマとして配置）</span>
+          </label>
+
+          <textarea
+            id="merge-json-textarea"
+            rows="4"
+            placeholder='ここにGeminiが出力したJSON配列（[{"id":"...", "parentId":null, ...}]）を直接貼り付けて合体できます...'
+            class="w-full rounded-xl bg-slate-900 border border-slate-700 focus:border-emerald-400 text-xs text-slate-100 placeholder-slate-500 p-2.5 outline-none resize-y custom-scroll selectable-text font-mono"
+          ></textarea>
+          <button type="button" id="btn-merge-json-text" class="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold shadow transition">
+            貼り付けたJSONを今のマップに合体する
+          </button>
+        </div>
+
+        <!-- 3. 通常の書き出し・完全上書き読み込み -->
+        <div class="space-y-2">
+          <span class="block text-[11px] font-bold text-slate-400">バックアップ（全体保存・復元）</span>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" id="btn-export-json" class="px-3 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 text-xs font-bold">JSON書き出し（画像含む）</button>
+            <label class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold text-center cursor-pointer border border-slate-700">
+              JSON上書き読み込み
+              <input type="file" id="input-import-json" accept=".json" class="hidden" />
+            </label>
+          </div>
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            🔒 テキスト・画像・添付ファイルはすべて端末内のブラウザ（IndexedDB / LocalStorage）にのみローカル保存されます。
+          </p>
+        </div>
       </div>
-      <div class="grid grid-cols-2 gap-2.5">
-        <button type="button" id="btn-export-json" class="px-3 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 text-xs font-bold">JSON書き出し（画像含む）</button>
-        <label class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold text-center cursor-pointer border border-slate-700">
-          JSON読み込み
-          <input type="file" id="input-import-json" accept=".json" class="hidden" />
-        </label>
-      </div>
-      <div class="pt-2 border-t border-slate-800 flex justify-between items-center">
+
+      <div class="pt-2.5 border-t border-slate-800 flex justify-between items-center shrink-0">
         <button type="button" id="btn-reset-demo" class="text-xs text-slate-400 hover:text-cyan-300 underline">サンプルマップに戻す</button>
         <button type="button" id="btn-clear-all" class="px-3 py-1.5 rounded-xl bg-rose-950 hover:bg-rose-900 text-rose-300 text-xs font-bold border border-rose-800">全データ消去</button>
       </div>
@@ -336,13 +438,18 @@
 
 <script>
 (() => {
-  const STORAGE_KEY = 'gemini_structured_map_v9';
+  const STORAGE_KEY = 'gemini_structured_map_v11';
   const DB_NAME = 'GeminiLocalMapDB';
   const DB_STORE = 'mapState';
 
-  const NODE_W = 540;
-  const NODE_H = 440;
-  const RADIAL_STEP = 760;
+  const DEFAULT_NODE_W = 500;
+  const DEFAULT_NODE_H = 400;
+  const MIN_NODE_W = 280;
+  const MAX_NODE_W = 1400;
+  const MIN_NODE_H = 220;
+  const MAX_NODE_H = 1400;
+  // カード同士の隙間（遠すぎないコンパクトな距離を保つための余白）
+  const COMPACT_GAP = 24;
 
   let nodes = [];
   let selectedId = null;
@@ -359,6 +466,12 @@
   // インライン（その場）編集状態
   let inlineEditingId = null;
   let inlineSnapshotBeforeEdit = null;
+
+  // リサイズ操作状態
+  let resizeContext = null;
+
+  // 別カードとの親子接続モード（接続元の子カードIDを保持）
+  let linkingChildId = null;
 
   // Undo / Redo 履歴スタック
   const MAX_HISTORY = 40;
@@ -380,20 +493,53 @@
   let searchHits = [];
   let searchIdx = 0;
 
+  const AI_JSON_EXPORT_PROMPT = `これまでの会話の流れ全体を構造化し、以下の形式のJSON配列のみ（コードブロック記号や前置き・解説文なし）で出力してください。
+・1つの大きなテーマや質問・回答の塊ごとにオブジェクトを分け、親から子へ枝分かれするツリー構造にしてください。
+・最初の起点カードは "parentId": null とし、それ以降のカードは直前の親カードの "id" を "parentId" に指定してください。
+・自分の質問やメモは "role": "user"、AIの回答は "role": "ai" にしてください。
+・"title" には内容がひと目で分かる30文字以内の見出しを入れてください。
+・"body" には短い要約ではなく、実際の質問文やAIの回答のほぼ全文（具体的な説明・数値・手順・コード・比較内容など）を省略せずそのまま詳しく入れてください。
+
+出力フォーマット例：
+[
+  {"id": "t1", "parentId": null, "role": "user", "title": "テーマの起点となる質問", "body": "実際に投げかけた質問のほぼ全文", "attachments": [], "x": 0, "y": 0},
+  {"id": "t2", "parentId": "t1", "role": "ai", "title": "回答のトピック1", "body": "回答のほぼ全文（具体的な解説・手順・数値・例などを省略せず記載）", "attachments": [], "x": 0, "y": 0},
+  {"id": "t3", "parentId": "t1", "role": "ai", "title": "回答のトピック2（分岐）", "body": "別の視点や補足回答のほぼ全文", "attachments": [], "x": 0, "y": 0}
+]`;
+
   const DEFAULT_NODES = [
     {
       id: 'n1',
       parentId: null,
       role: 'user',
-      title: '使い方ガイド（全画面キャンバス・その場2回タップ編集・1秒長押し移動）',
-      body: '1. 広々全画面キャンバス：普段や編集時・スクロール時は下の入力欄や検索窓を隠して画面いっぱいにマップを表示します。\n2. その場2回タップ編集：カードを素早く2回タップすると、画面を切り替えることなくカードの形・文字サイズのまま直接編集できます。編集中のカードが見やすい位置へ自動調整され、カード外をタップするか「✓ 完了」で保存します。\n3. 追加・分岐：「+ ここから分岐」または上部の「+ 新規テーマ」を押すと、下の入力・履歴・検索パネルが開きます。',
+      title: '使い方ガイド（親移動で周囲に自動整列・選択ツリー限定整列・角リサイズ）',
+      body: '1. 親カードを1秒長押し移動：親カードを好きな場所へドラッグして離すと、つながっている子カードだけが親のすぐ周囲を囲むように密着整列します（他の独立カードは動きません）。\n2. 別のカード同士をつなぐ・切る：カード下部の「🔗 親とつなぐ」を押してから親にしたいカードをタップすると親子接続できます。切り離すときは「✂ 親解除」を押します。\n3. 選択枝の周囲整列（上部「✺ 周囲整列」）：選択中のカードにつながるツリーだけを周囲にコンパクト整列します。\n4. 角ドラッグでサイズ変更・2回タップでその場編集ができます。',
       attachments: [],
       x: 0,
-      y: 0
+      y: 0,
+      w: DEFAULT_NODE_W,
+      h: DEFAULT_NODE_H
     }
   ];
 
-  // 下部・右側のコンテキストパネル（履歴・検索・追加フォーム）の表示切替
+  function getNodeW(n) {
+    return (n && typeof n.w === 'number' && n.w >= MIN_NODE_W) ? n.w : DEFAULT_NODE_W;
+  }
+
+  function getNodeH(n) {
+    return (n && typeof n.h === 'number' && n.h >= MIN_NODE_H) ? n.h : DEFAULT_NODE_H;
+  }
+
+  function normalizeNode(n) {
+    if (!Array.isArray(n.attachments)) n.attachments = [];
+    if (typeof n.w !== 'number' || n.w < MIN_NODE_W) n.w = DEFAULT_NODE_W;
+    if (typeof n.h !== 'number' || n.h < MIN_NODE_H) n.h = DEFAULT_NODE_H;
+    if (typeof n.x !== 'number' || Number.isNaN(n.x)) n.x = 0;
+    if (typeof n.y !== 'number' || Number.isNaN(n.y)) n.y = 0;
+    return n;
+  }
+
+  // 下部・右側のコンテキストパネル表示切替
   function openContextSheet(mode = 'branch', focusInput = true) {
     sheetVisible = true;
     isNewRootMode = (mode === 'new_root');
@@ -407,7 +553,7 @@
 
     if (isNewRootMode) {
       dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0';
-      meta.textContent = '新規テーマ作成（新しい起点カードを追加）';
+      meta.textContent = '新規テーマ作成（近くの空きスペースに起点カードを追加）';
       input.placeholder = '新しいテーマの質問やGeminiの回答を貼り付け...';
     } else {
       dot.className = 'w-2 h-2 rounded-full bg-cyan-400 shrink-0';
@@ -447,9 +593,18 @@
   }
 
   async function loadFromStorage() {
+    const keys = [
+      STORAGE_KEY,
+      'gemini_structured_map_v10',
+      'gemini_structured_map_v9',
+      'gemini_structured_map_v8',
+      'gemini_structured_map_v7',
+      'gemini_structured_map_v6',
+      'gemini_structured_map_v5'
+    ];
     try {
       const db = await openDB();
-      for (const key of [STORAGE_KEY, 'gemini_structured_map_v8', 'gemini_structured_map_v7', 'gemini_structured_map_v6', 'gemini_structured_map_v5']) {
+      for (const key of keys) {
         const data = await new Promise((resolve, reject) => {
           const tx = db.transaction(DB_STORE, 'readonly');
           const req = tx.objectStore(DB_STORE).get(key);
@@ -461,10 +616,12 @@
     } catch (e) {}
 
     try {
-      const fallback = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('gemini_structured_map_v8') || localStorage.getItem('gemini_structured_map_v7') || localStorage.getItem('gemini_structured_map_v6') || localStorage.getItem('gemini_structured_map_v5');
-      if (fallback) {
-        const parsed = JSON.parse(fallback);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      for (const key of keys) {
+        const fallback = localStorage.getItem(key);
+        if (fallback) {
+          const parsed = JSON.parse(fallback);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
       }
     } catch (e) {}
 
@@ -511,7 +668,7 @@
     if (undoStack.length === 0) return;
     redoStack.push({ nodes: cloneNodesState(nodes), selectedId });
     const prev = undoStack.pop();
-    nodes = prev.nodes;
+    nodes = prev.nodes.map(normalizeNode);
     selectedId = prev.selectedId;
     updateHistoryButtons();
     await save();
@@ -524,7 +681,7 @@
     if (redoStack.length === 0) return;
     undoStack.push({ nodes: cloneNodesState(nodes), selectedId });
     const next = redoStack.pop();
-    nodes = next.nodes;
+    nodes = next.nodes.map(normalizeNode);
     selectedId = next.selectedId;
     updateHistoryButtons();
     await save();
@@ -534,7 +691,7 @@
 
   async function init() {
     nodes = await loadFromStorage();
-    nodes.forEach(n => { if (!Array.isArray(n.attachments)) n.attachments = []; });
+    nodes.forEach(normalizeNode);
     selectedId = nodes[nodes.length - 1]?.id || null;
     updateHistoryButtons();
     setupVisualViewportFix();
@@ -549,7 +706,6 @@
     const syncHeight = () => {
       shell.style.height = `${window.visualViewport.height}px`;
       shell.style.top = `${window.visualViewport.offsetTop}px`;
-      // キーボード出現時にインライン編集中のカードが隠れないよう中央上部に自動調整
       if (inlineEditingId) {
         const editingNode = nodes.find(n => n.id === inlineEditingId);
         if (editingNode) ensureNodeVisibleAboveKeyboard(editingNode);
@@ -559,23 +715,22 @@
     window.visualViewport.addEventListener('scroll', syncHeight);
   }
 
-  // キーボード表示時でも編集中のノード全体が見やすい位置にビューポートを寄せる
   function ensureNodeVisibleAboveKeyboard(node) {
     if (!node) return;
     const vp = document.getElementById('canvas-viewport');
     const rect = vp.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return;
 
-    const scaledW = NODE_W * view.scale;
-    const scaledH = NODE_H * view.scale;
+    const nw = getNodeW(node);
+    const nh = getNodeH(node);
+    const scaledH = nh * view.scale;
 
-    // 画面内に収まりきらないほど小さい倍率や大きすぎる倍率の場合は少し見やすく調整
     if (scaledH > rect.height * 0.88) {
-      view.scale = Math.max((rect.height * 0.84) / NODE_H, 0.25);
+      view.scale = Math.max((rect.height * 0.84) / nh, 0.25);
     }
 
-    view.x = rect.width / 2 - (node.x + NODE_W / 2) * view.scale;
-    view.y = rect.height * 0.48 - (node.y + NODE_H / 2) * view.scale;
+    view.x = rect.width / 2 - (node.x + nw / 2) * view.scale;
+    view.y = rect.height * 0.48 - (node.y + nh / 2) * view.scale;
     applyTransform();
   }
 
@@ -591,7 +746,7 @@
   }
 
   function uid() {
-    return 'n_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+    return 'n_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
   }
 
   async function copyTextSafe(text) {
@@ -818,6 +973,324 @@
     return set;
   }
 
+  // 独立した新しいカードを、既存カードのすぐ近く（周囲の空きスペース）に配置する座標を返す
+  function findNearbySpotForIndependentNode(w = DEFAULT_NODE_W, h = DEFAULT_NODE_H) {
+    if (nodes.length === 0) return { x: 0, y: 0 };
+
+    const anchor = (selectedId && nodes.find(n => n.id === selectedId)) || nodes[nodes.length - 1];
+    const ax = anchor.x;
+    const ay = anchor.y;
+    const aw = getNodeW(anchor);
+    const ah = getNodeH(anchor);
+
+    const isFree = (cx, cy) => {
+      return !nodes.some(other => {
+        const ow = getNodeW(other);
+        const oh = getNodeH(other);
+        return !(
+          cx + w + 18 <= other.x ||
+          cx >= other.x + ow + 18 ||
+          cy + h + 18 <= other.y ||
+          cy >= other.y + oh + 18
+        );
+      });
+    };
+
+    // 基準カードの周囲（下・右・斜め・左・上）を渦巻き状に探索して最も近い空き場所へ配置
+    for (let ring = 1; ring <= 6; ring++) {
+      const stepX = (aw + w) / 2 + COMPACT_GAP * ring;
+      const stepY = (ah + h) / 2 + COMPACT_GAP * ring;
+      const acx = ax + aw / 2;
+      const acy = ay + ah / 2;
+      const angles = [
+        Math.PI * 0.35,
+        Math.PI * 0.15,
+        Math.PI * 0.65,
+        -Math.PI * 0.25,
+        Math.PI * 0.85,
+        -Math.PI * 0.65,
+        Math.PI * 0.5,
+        0
+      ];
+      for (const ang of angles) {
+        const cx = Math.round(acx + Math.cos(ang) * stepX - w / 2);
+        const cy = Math.round(acy + Math.sin(ang) * stepY - h / 2);
+        if (isFree(cx, cy)) {
+          return { x: cx, y: cy };
+        }
+      }
+    }
+
+    return { x: Math.round(ax + 60), y: Math.round(ay + ah + COMPACT_GAP) };
+  }
+
+  /**
+   * 指定されたアンカーカード（anchorNode）を現在位置に固定したまま、
+   * その配下（またはつながっているツリー）の子孫カードだけを「親のすぐ周囲を囲むように、かつ遠すぎないように」コンパクト整列する。
+   * 他の独立カードや別の枝は一切動かさない。
+   */
+  function arrangeSubtreeCompactAroundAnchor(anchorNode) {
+    if (!anchorNode) return 0;
+
+    const descSet = getDescendantIds(anchorNode.id);
+    if (descSet.size <= 1) return 0;
+
+    const childrenMap = new Map();
+    nodes.forEach(n => {
+      if (descSet.has(n.id) && n.parentId && descSet.has(n.parentId)) {
+        if (!childrenMap.has(n.parentId)) childrenMap.set(n.parentId, []);
+        childrenMap.get(n.parentId).push(n);
+      }
+    });
+
+    // サブツリー重み計算（角度配分用）
+    const weightMap = new Map();
+    function calcWeight(nodeId, visited = new Set()) {
+      if (visited.has(nodeId)) return 1;
+      visited.add(nodeId);
+      const kids = childrenMap.get(nodeId) || [];
+      if (kids.length === 0) {
+        weightMap.set(nodeId, 1);
+        return 1;
+      }
+      let sum = 0;
+      kids.forEach(k => { sum += calcWeight(k.id, visited); });
+      const w = Math.max(1, sum);
+      weightMap.set(nodeId, w);
+      return w;
+    }
+    calcWeight(anchorNode.id);
+
+    // 親矩形(pw, ph)と子矩形(kw, kh)が角度thetaでちょうどCOMPACT_GAP(24px)離れて隣り合う中心間距離を算出
+    function getCompactDistanceAtAngle(parentNode, kidNode, theta, siblingCount) {
+      const pw = getNodeW(parentNode);
+      const ph = getNodeH(parentNode);
+      const kw = getNodeW(kidNode);
+      const kh = getNodeH(kidNode);
+
+      const hx = (pw + kw) / 2 + COMPACT_GAP;
+      const hy = (ph + kh) / 2 + COMPACT_GAP;
+
+      const c = Math.abs(Math.cos(theta));
+      const s = Math.abs(Math.sin(theta));
+      // 角丸ボックスに沿うスーパー楕円距離（斜め方向でも離れすぎずぴったり沿う）
+      const denom = Math.pow(Math.pow(c / hx, 3) + Math.pow(s / hy, 3), 1 / 3);
+      const baseDist = denom > 0 ? (1 / denom) : hx;
+
+      // 兄弟が5枚以上あるときだけ周長確保のためわずかに広げる
+      const crowdScale = siblingCount > 4 ? 1 + Math.min(0.32, (siblingCount - 4) * 0.06) : 1;
+      return baseDist * crowdScale;
+    }
+
+    function placeChildrenAround(parentNode, depth, parentOutAngle) {
+      const kids = childrenMap.get(parentNode.id) || [];
+      if (kids.length === 0) return;
+
+      const pCenterX = parentNode.x + getNodeW(parentNode) / 2;
+      const pCenterY = parentNode.y + getNodeH(parentNode) / 2;
+
+      const weights = kids.map(k => Math.sqrt(weightMap.get(k.id) || 1));
+      const totalWeight = weights.reduce((a, b) => a + b, 0);
+
+      // 深さ1は親の周囲360度を囲む（真横一直線にならないよう斜め -0.35π から開始）
+      // 深さ2以降は親の外側方向へ向かって扇状に展開
+      let angleStart, span;
+      if (depth === 1) {
+        span = Math.PI * 2;
+        angleStart = -Math.PI * 0.35;
+      } else {
+        span = Math.min(Math.PI * 1.15, Math.max(Math.PI * 0.55, kids.length * 0.48));
+        angleStart = parentOutAngle - span / 2;
+      }
+
+      let curAngle = angleStart;
+      kids.forEach((kid, idx) => {
+        const w = weights[idx];
+        const childSpan = span * (w / totalWeight);
+        let midAngle = curAngle + childSpan / 2;
+
+        // 1個だけの子カードが深い階層で一直線にならないよう、深さごとに少しずつ角度を振る
+        if (kids.length === 1 && depth > 1) {
+          midAngle = parentOutAngle + (depth % 2 === 0 ? 0.32 : -0.32);
+        }
+
+        const dist = getCompactDistanceAtAngle(parentNode, kid, midAngle, kids.length);
+        const cx = pCenterX + Math.cos(midAngle) * dist;
+        const cy = pCenterY + Math.sin(midAngle) * dist;
+
+        kid.x = Math.round(cx - getNodeW(kid) / 2);
+        kid.y = Math.round(cy - getNodeH(kid) / 2);
+
+        placeChildrenAround(kid, depth + 1, midAngle);
+        curAngle += childSpan;
+      });
+    }
+
+    placeChildrenAround(anchorNode, 1, 0);
+
+    // 同一ツリー内のカード同士が重なった場合だけ最小限（余白18px）押し広げる（アンカー自身は固定）
+    const subtreeNodes = nodes.filter(n => descSet.has(n.id));
+    const minGap = 18;
+    for (let iter = 0; iter < 24; iter++) {
+      let moved = false;
+      for (let i = 0; i < subtreeNodes.length; i++) {
+        for (let j = i + 1; j < subtreeNodes.length; j++) {
+          const a = subtreeNodes[i];
+          const b = subtreeNodes[j];
+          const aw = getNodeW(a) + minGap;
+          const ah = getNodeH(a) + minGap;
+          const bw = getNodeW(b) + minGap;
+          const bh = getNodeH(b) + minGap;
+
+          const acx = a.x + getNodeW(a) / 2;
+          const acy = a.y + getNodeH(a) / 2;
+          const bcx = b.x + getNodeW(b) / 2;
+          const bcy = b.y + getNodeH(b) / 2;
+
+          const dx = bcx - acx;
+          const dy = bcy - acy;
+          const overlapX = (aw + bw) / 2 - Math.abs(dx);
+          const overlapY = (ah + bh) / 2 - Math.abs(dy);
+
+          if (overlapX > 0 && overlapY > 0) {
+            moved = true;
+            if (overlapX < overlapY) {
+              const shift = (overlapX + 4) * (dx >= 0 ? 1 : -1);
+              if (a.id === anchorNode.id) {
+                b.x = Math.round(b.x + shift);
+              } else if (b.id === anchorNode.id) {
+                a.x = Math.round(a.x - shift);
+              } else {
+                a.x = Math.round(a.x - shift / 2);
+                b.x = Math.round(b.x + shift / 2);
+              }
+            } else {
+              const shift = (overlapY + 4) * (dy >= 0 ? 1 : -1);
+              if (a.id === anchorNode.id) {
+                b.y = Math.round(b.y + shift);
+              } else if (b.id === anchorNode.id) {
+                a.y = Math.round(a.y - shift);
+              } else {
+                a.y = Math.round(a.y - shift / 2);
+                b.y = Math.round(b.y + shift / 2);
+              }
+            }
+          }
+        }
+      }
+      if (!moved) break;
+    }
+
+    return descSet.size - 1;
+  }
+
+  /**
+   * 選択中のカードにつながっているツリー（同じ連結成分）だけを整列する。
+   * 他の独立ツリーや無関係なカードは一切動かさない。
+   */
+  async function autoLayoutSelectedTreeOnly() {
+    if (inlineEditingId) await finishInlineEdit(false);
+    if (nodes.length === 0) return;
+
+    const target = (selectedId && nodes.find(n => n.id === selectedId)) || nodes[0];
+    if (!target) return;
+
+    // 選択中のカードが属するツリーの最上位ルートを特定し、そのルートを現在位置のまま周囲整列する
+    const ancestry = getAncestry(target.id);
+    const treeRoot = ancestry[0] || target;
+    const descCount = getDescendantIds(treeRoot.id).size - 1;
+
+    if (descCount === 0) {
+      showToast('選択中のカードにはまだつながっている子カードがありません', true);
+      return;
+    }
+
+    pushUndoSnapshot();
+    const arrangedCount = arrangeSubtreeCompactAroundAnchor(treeRoot);
+    await save();
+    renderAll();
+    showToast(`選択ツリー（${arrangedCount + 1}件）を周囲にコンパクト整列しました`);
+  }
+
+  // 既存のツリーを壊さずにJSON配列をマージ（統合）する処理
+  async function mergeJsonData(rawTextOrArray) {
+    let parsed = rawTextOrArray;
+    if (typeof rawTextOrArray === 'string') {
+      const cleaned = rawTextOrArray
+        .trim()
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+      parsed = JSON.parse(cleaned);
+    }
+
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      throw new Error('有効なJSON配列ではありません');
+    }
+
+    if (inlineEditingId) await finishInlineEdit(false);
+    pushUndoSnapshot();
+
+    const attachUnderSelected = document.getElementById('chk-merge-under-selected').checked && selectedId && nodes.some(n => n.id === selectedId);
+    const anchorParent = attachUnderSelected ? nodes.find(n => n.id === selectedId) : null;
+
+    const idMap = new Map();
+    parsed.forEach((item, idx) => {
+      const oldId = item.id ? String(item.id) : `tmp_${idx}`;
+      idMap.set(oldId, uid());
+    });
+
+    const spot = anchorParent
+      ? { x: anchorParent.x, y: anchorParent.y }
+      : findNearbySpotForIndependentNode(DEFAULT_NODE_W, DEFAULT_NODE_H);
+
+    let firstRootNewId = null;
+    let lastAddedId = null;
+
+    parsed.forEach((item, idx) => {
+      const oldId = item.id ? String(item.id) : `tmp_${idx}`;
+      const newId = idMap.get(oldId);
+      const oldParentId = item.parentId ? String(item.parentId) : null;
+      const isImportedRoot = !oldParentId || !idMap.has(oldParentId);
+
+      const newParentId = isImportedRoot
+        ? (anchorParent ? anchorParent.id : null)
+        : idMap.get(oldParentId);
+
+      if (isImportedRoot && !firstRootNewId) {
+        firstRootNewId = newId;
+      }
+
+      const newNode = normalizeNode({
+        id: newId,
+        parentId: newParentId,
+        role: item.role === 'user' ? 'user' : 'ai',
+        title: String(item.title || makeAutoTitle(String(item.body || '無題'))),
+        body: String(item.body || ''),
+        attachments: Array.isArray(item.attachments) ? item.attachments : [],
+        x: spot.x,
+        y: spot.y,
+        w: typeof item.w === 'number' ? item.w : DEFAULT_NODE_W,
+        h: typeof item.h === 'number' ? item.h : DEFAULT_NODE_H
+      });
+
+      nodes.push(newNode);
+      lastAddedId = newId;
+    });
+
+    // 合体したブランチだけを親のすぐ周囲にコンパクト整列（他のカードは一切動かさない）
+    const layoutAnchor = anchorParent || (firstRootNewId ? nodes.find(n => n.id === firstRootNewId) : null);
+    if (layoutAnchor) {
+      arrangeSubtreeCompactAroundAnchor(layoutAnchor);
+    }
+
+    if (lastAddedId) selectedId = lastAddedId;
+    await save();
+    renderAll();
+    if (layoutAnchor) centerOnNode(layoutAnchor);
+    showToast(`${parsed.length}件のカードを近くに合体しました`);
+  }
+
   // Gemini引き継ぎテキスト作成
   function buildHandoffPrompt() {
     if (!handoffTargetId) return '';
@@ -864,85 +1337,84 @@
       : 'px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-bold';
   }
 
-  // 円形状に放射展開するツリー自動整列アルゴリズム
-  async function autoLayoutRadial() {
-    if (inlineEditingId) await finishInlineEdit(false);
-    if (nodes.length === 0) return;
-    pushUndoSnapshot();
-
-    const childrenMap = new Map();
-    const roots = [];
-    nodes.forEach(n => {
-      if (!n.parentId || !nodes.some(p => p.id === n.parentId)) {
-        roots.push(n);
-      } else {
-        if (!childrenMap.has(n.parentId)) childrenMap.set(n.parentId, []);
-        childrenMap.get(n.parentId).push(n);
-      }
-    });
-
-    const leafCountMap = new Map();
-    function countLeaves(nodeId, visited = new Set()) {
-      if (visited.has(nodeId)) return 1;
-      visited.add(nodeId);
-      const kids = childrenMap.get(nodeId) || [];
-      if (kids.length === 0) {
-        leafCountMap.set(nodeId, 1);
-        return 1;
-      }
-      let sum = 0;
-      kids.forEach(k => { sum += countLeaves(k.id, visited); });
-      leafCountMap.set(nodeId, Math.max(sum, 1));
-      return Math.max(sum, 1);
+  // 別カード同士をつなぐモード開始
+  async function startLinkToParentMode(childId) {
+    if (inlineEditingId) {
+      await finishInlineEdit(false);
     }
-    roots.forEach(r => countLeaves(r.id));
+    const child = nodes.find(item => item.id === childId);
+    if (!child) return;
+    linkingChildId = childId;
+    selectedId = childId;
+    const banner = document.getElementById('linking-banner');
+    const bannerText = document.getElementById('linking-banner-text');
+    if (banner && bannerText) {
+      bannerText.textContent = `「${child.title}」の親にするカードをタップ`;
+      banner.classList.remove('hidden');
+      banner.classList.add('flex');
+    }
+    renderAll();
+  }
 
-    const rootCount = roots.length;
-    const rootRingRadius = rootCount === 1 ? 0 : Math.max(950, (rootCount * 760) / (2 * Math.PI));
+  function cancelLinkToParentMode() {
+    if (!linkingChildId) return;
+    linkingChildId = null;
+    const banner = document.getElementById('linking-banner');
+    if (banner) {
+      banner.classList.add('hidden');
+      banner.classList.remove('flex');
+    }
+    renderAll();
+  }
 
-    roots.forEach((root, rIdx) => {
-      const baseAngle = rootCount === 1 ? 0 : (2 * Math.PI * rIdx) / rootCount - Math.PI / 2;
-      const rootCenterX = Math.cos(baseAngle) * rootRingRadius;
-      const rootCenterY = Math.sin(baseAngle) * rootRingRadius;
+  // 指定した親カードへ接続を実行
+  async function completeLinkToParent(childId, newParentId) {
+    const child = nodes.find(item => item.id === childId);
+    const parent = nodes.find(item => item.id === newParentId);
+    cancelLinkToParentMode();
 
-      root.x = Math.round(rootCenterX - NODE_W / 2);
-      root.y = Math.round(rootCenterY - NODE_H / 2);
+    if (!child || !parent) return;
+    if (child.id === parent.id) {
+      showToast('自分自身を親にすることはできません', true);
+      return;
+    }
 
-      const sectorSpan = rootCount === 1 ? Math.PI * 2 : (Math.PI * 2) / rootCount * 0.92;
-      const startAngle = rootCount === 1 ? -Math.PI / 2 : baseAngle - sectorSpan / 2;
+    // 循環参照チェック（自分の子孫を親にしようとした場合）
+    const descSet = getDescendantIds(child.id);
+    if (descSet.has(parent.id)) {
+      showToast('自分の子孫カードを親につなぐことはできません（循環防止）', true);
+      return;
+    }
 
-      function assignRadialPositions(parentNode, depth, angleStart, angleEnd) {
-        const kids = childrenMap.get(parentNode.id) || [];
-        if (kids.length === 0) return;
+    if (child.parentId === parent.id) {
+      showToast('すでにそのカードとつながっています', true);
+      return;
+    }
 
-        const totalWeight = kids.reduce((acc, k) => acc + (leafCountMap.get(k.id) || 1), 0);
-        const span = Math.max(angleEnd - angleStart, 0.15);
-        const minArcRadius = (kids.length * 640) / span;
-        const radius = Math.max(depth * RADIAL_STEP, minArcRadius);
-
-        let curAngle = angleStart;
-        kids.forEach(kid => {
-          const w = leafCountMap.get(kid.id) || 1;
-          const childSpan = span * (w / totalWeight);
-          const midAngle = curAngle + childSpan / 2;
-
-          const cx = rootCenterX + Math.cos(midAngle) * radius;
-          const cy = rootCenterY + Math.sin(midAngle) * radius;
-          kid.x = Math.round(cx - NODE_W / 2);
-          kid.y = Math.round(cy - NODE_H / 2);
-
-          assignRadialPositions(kid, depth + 1, curAngle, curAngle + childSpan);
-          curAngle += childSpan;
-        });
-      }
-
-      assignRadialPositions(root, 1, startAngle, startAngle + sectorSpan);
-    });
-
+    pushUndoSnapshot();
+    child.parentId = parent.id;
+    selectedId = child.id;
     await save();
     renderAll();
-    fitToScreen();
-    showToast('円形状の放射ツリーに整列しました');
+    showToast(`「${parent.title}」とつなぎました`);
+  }
+
+  // 親カードとのつながりを切り離して独立カードにする処理
+  async function unlinkFromParent(targetId) {
+    if (inlineEditingId === targetId) {
+      await finishInlineEdit(false);
+    }
+    const target = nodes.find(item => item.id === targetId);
+    if (!target) return;
+    if (!target.parentId) {
+      showToast('このカードはすでに独立した起点カードです', true);
+      return;
+    }
+    pushUndoSnapshot();
+    target.parentId = null;
+    await save();
+    renderAll();
+    showToast('親とのつながりを切り離しました（独立カードになりました）');
   }
 
   // 単体ノード削除処理
@@ -962,7 +1434,7 @@
     showToast('カードを削除しました（戻すボタンで復元可）');
   }
 
-  // 見出し分割実行処理
+  // 見出し分割実行処理（親のすぐ周囲にコンパクト配置）
   async function splitNodeByHeadings(parentId, overrideTitle = null, overrideBody = null) {
     if (inlineEditingId === parentId) {
       const cardEl = document.querySelector(`#nodes-layer .node-card[data-node-id="${parentId}"]`);
@@ -990,38 +1462,37 @@
     if (overrideTitle !== null) parent.title = overrideTitle.trim() || '無題';
     if (overrideBody !== null) parent.body = overrideBody;
 
-    const baseAngle = Math.atan2(parent.y, parent.x) || 0;
-    const spread = Math.min(Math.PI * 1.1, parts.length * 0.42);
-    const startAngle = baseAngle - spread / 2;
-
-    parts.forEach((p, idx) => {
-      const ang = parts.length === 1 ? baseAngle : startAngle + (spread * idx) / (parts.length - 1);
-      nodes.push({
+    parts.forEach((p) => {
+      nodes.push(normalizeNode({
         id: uid(),
         parentId: parent.id,
         role: p.role || parent.role,
         title: p.title,
         body: p.body,
         attachments: [],
-        x: Math.round(parent.x + Math.cos(ang) * RADIAL_STEP),
-        y: Math.round(parent.y + Math.sin(ang) * RADIAL_STEP)
-      });
+        x: parent.x,
+        y: parent.y,
+        w: DEFAULT_NODE_W,
+        h: DEFAULT_NODE_H
+      }));
     });
+
+    // 親カードのすぐ周囲を囲むようにコンパクト配置
+    arrangeSubtreeCompactAroundAnchor(parent);
 
     await save();
     renderAll();
-    showToast(`${parts.length}個の子カードに分割しました`);
+    showToast(`${parts.length}個の子カードを親の周囲に分割しました`);
     return true;
   }
 
-  // ノードの形を保ったままその場でインライン編集を開始する（下の追加パネルは自動で閉じる）
+  // その場インライン編集開始
   async function startInlineEdit(nodeId, focusField = 'body') {
     if (inlineEditingId === nodeId) return;
     if (inlineEditingId && inlineEditingId !== nodeId) {
       await finishInlineEdit(false);
     }
 
-    // 編集時に下の追加パネル・検索窓が邪魔しないように自動で閉じる
     closeContextSheet();
 
     const n = nodes.find(item => item.id === nodeId);
@@ -1047,7 +1518,7 @@
     });
   }
 
-  // インライン編集を確定して元の表示カードに戻す
+  // インライン編集完了
   async function finishInlineEdit(showNotification = false) {
     if (!inlineEditingId) return;
     const editingId = inlineEditingId;
@@ -1081,13 +1552,13 @@
     nodes.forEach(n => {
       minX = Math.min(minX, n.x);
       minY = Math.min(minY, n.y);
-      maxX = Math.max(maxX, n.x + NODE_W);
-      maxY = Math.max(maxY, n.y + NODE_H);
+      maxX = Math.max(maxX, n.x + getNodeW(n));
+      maxY = Math.max(maxY, n.y + getNodeH(n));
     });
-    const pad = 70;
-    const contentW = Math.max(maxX - minX + pad * 2, 400);
-    const contentH = Math.max(maxY - minY + pad * 2, 400);
-    const scale = Math.min(Math.max(Math.min(rect.width / contentW, rect.height / contentH), 0.08), 1.0);
+    const pad = 60;
+    const contentW = Math.max(maxX - minX + pad * 2, 360);
+    const contentH = Math.max(maxY - minY + pad * 2, 360);
+    const scale = Math.min(Math.max(Math.min(rect.width / contentW, rect.height / contentH), 0.12), 1.0);
     view.scale = scale;
     view.x = (rect.width - (maxX - minX) * scale) / 2 - minX * scale;
     view.y = (rect.height - (maxY - minY) * scale) / 2 - minY * scale;
@@ -1098,8 +1569,8 @@
     if (!node) return;
     const vp = document.getElementById('canvas-viewport');
     const rect = vp.getBoundingClientRect();
-    view.x = rect.width / 2 - (node.x + NODE_W / 2) * view.scale;
-    view.y = rect.height / 2 - (node.y + NODE_H / 2) * view.scale;
+    view.x = rect.width / 2 - (node.x + getNodeW(node) / 2) * view.scale;
+    view.y = rect.height / 2 - (node.y + getNodeH(node) / 2) * view.scale;
     applyTransform();
   }
 
@@ -1129,10 +1600,10 @@
       const p = nodes.find(item => item.id === n.parentId);
       if (!p) return;
 
-      const x1 = p.x + NODE_W / 2;
-      const y1 = p.y + NODE_H / 2;
-      const x2 = n.x + NODE_W / 2;
-      const y2 = n.y + NODE_H / 2;
+      const x1 = p.x + getNodeW(p) / 2;
+      const y1 = p.y + getNodeH(p) / 2;
+      const x2 = n.x + getNodeW(n) / 2;
+      const y2 = n.y + getNodeH(n) / 2;
 
       const mx = (x1 + x2) / 2;
       const my = (y1 + y2) / 2;
@@ -1149,11 +1620,30 @@
     svg.innerHTML = html;
   }
 
+  function createResizeHandlesHtml() {
+    return `
+      <div class="resize-handle resize-handle-nw" data-resize-corner="nw" title="角をドラッグしてサイズ変更">
+        <div class="resize-corner-dot"></div>
+      </div>
+      <div class="resize-handle resize-handle-ne" data-resize-corner="ne" title="角をドラッグしてサイズ変更">
+        <div class="resize-corner-dot"></div>
+      </div>
+      <div class="resize-handle resize-handle-sw" data-resize-corner="sw" title="角をドラッグしてサイズ変更">
+        <div class="resize-corner-dot"></div>
+      </div>
+      <div class="resize-handle resize-handle-se" data-resize-corner="se" title="角をドラッグしてサイズ変更">
+        <div class="resize-corner-dot"></div>
+      </div>
+    `;
+  }
+
   function renderNodes(ancestorIds, hitSet) {
     const layer = document.getElementById('nodes-layer');
     layer.innerHTML = '';
 
     nodes.forEach(n => {
+      const nw = getNodeW(n);
+      const nh = getNodeH(n);
       const isSelected = n.id === selectedId;
       const isAncestor = !isSelected && ancestorIds.has(n.id);
       const isHit = hitSet.has(n.id);
@@ -1162,8 +1652,14 @@
       const atts = Array.isArray(n.attachments) ? n.attachments : [];
       const firstImg = atts.find(a => a.type && a.type.startsWith('image/'));
 
+      const isLinkingSource = linkingChildId && n.id === linkingChildId;
+      const linkingDescSet = linkingChildId ? getDescendantIds(linkingChildId) : null;
+      const isLinkCandidate = linkingChildId && !linkingDescSet.has(n.id);
+
       let stateClass = 'node-default';
-      if (isInlineEditing) stateClass = 'is-inline-editing';
+      if (isLinkingSource) stateClass = 'node-linking-source';
+      else if (isLinkCandidate) stateClass = 'node-link-candidate';
+      else if (isInlineEditing) stateClass = 'is-inline-editing';
       else if (isSelected) stateClass = 'node-selected';
       else if (isHit) stateClass = 'node-search-hit';
       else if (isAncestor) stateClass = 'node-ancestor';
@@ -1171,7 +1667,7 @@
 
       const card = document.createElement('div');
       card.dataset.nodeId = n.id;
-      card.style.cssText = `position:absolute; left:${n.x}px; top:${n.y}px; width:${NODE_W}px; height:${NODE_H}px;`;
+      card.style.cssText = `position:absolute; left:${n.x}px; top:${n.y}px; width:${nw}px; height:${nh}px;`;
       card.className = `node-card ${stateClass} rounded-2xl border-2 ${
         isAI ? 'bg-slate-900/95 border-emerald-500/45' : 'bg-slate-900/95 border-sky-500/50'
       } p-4 flex flex-col justify-between ${isInlineEditing ? '' : 'cursor-grab'}`;
@@ -1188,8 +1684,8 @@
         : '';
 
       if (isInlineEditing) {
-        // 画面切り替えなし・カードの形と文字サイズを保ったまま直接入力できるインライン編集状態
         card.innerHTML = `
+          ${createResizeHandlesHtml()}
           <div class="flex items-center justify-between gap-2 border-b border-amber-400/50 pb-2 shrink-0">
             <div class="flex items-center gap-2 min-w-0 flex-1">
               <span class="text-[11px] font-bold px-2 py-0.5 rounded-md shrink-0 ${
@@ -1211,6 +1707,8 @@
             <div class="flex items-center gap-1.5">
               <button type="button" data-branch-id="${n.id}" class="px-2.5 py-1 rounded-lg bg-emerald-950/85 hover:bg-emerald-800 text-emerald-300 border border-emerald-700/50 font-bold transition">+ ここから分岐</button>
               <button type="button" data-split-id="${n.id}" class="px-2 py-1 rounded-lg bg-amber-950/85 hover:bg-amber-800 text-amber-300 border border-amber-700/50 font-bold transition">見出し分割</button>
+              <button type="button" data-link-id="${n.id}" title="別のカードを選んでその子としてつなぐ" class="px-2 py-1 rounded-lg bg-indigo-950/85 hover:bg-indigo-800 text-indigo-300 border border-indigo-700/50 font-bold transition">🔗 親とつなぐ</button>
+              ${n.parentId ? `<button type="button" data-unlink-id="${n.id}" title="親とのつながりを切って独立カードにする" class="px-2 py-1 rounded-lg bg-purple-950/85 hover:bg-purple-800 text-purple-300 border border-purple-700/50 font-bold transition">✂ 親解除</button>` : ''}
               <button type="button" data-delete-id="${n.id}" class="px-2 py-1 rounded-lg bg-rose-950/85 hover:bg-rose-800 text-rose-300 border border-rose-700/50 font-bold transition">削除</button>
             </div>
             <button type="button" data-handoff-id="${n.id}" class="px-2.5 py-1 rounded-lg bg-gradient-to-r from-cyan-900 to-indigo-900 hover:from-cyan-700 hover:to-indigo-700 text-cyan-200 border border-cyan-600/60 font-bold transition">
@@ -1241,8 +1739,8 @@
           await finishInlineEdit(true);
         });
       } else {
-        // 通常表示状態のカード
         card.innerHTML = `
+          ${createResizeHandlesHtml()}
           <div class="flex items-center justify-between gap-2 border-b border-slate-800 pb-2 shrink-0">
             <div class="flex items-center gap-2 min-w-0 flex-1">
               <span class="text-[11px] font-bold px-2 py-0.5 rounded-md shrink-0 ${
@@ -1252,7 +1750,6 @@
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               ${attBadgeHtml}
-              <span class="text-[10px] text-slate-400 hidden sm:inline">2回タップで編集</span>
             </div>
           </div>
 
@@ -1265,6 +1762,8 @@
             <div class="flex items-center gap-1.5">
               <button type="button" data-branch-id="${n.id}" class="px-2.5 py-1 rounded-lg bg-emerald-950/85 hover:bg-emerald-800 text-emerald-300 border border-emerald-700/50 font-bold transition">+ ここから分岐</button>
               <button type="button" data-split-id="${n.id}" class="px-2 py-1 rounded-lg bg-amber-950/85 hover:bg-amber-800 text-amber-300 border border-amber-700/50 font-bold transition">見出し分割</button>
+              <button type="button" data-link-id="${n.id}" title="別のカードを選んでその子としてつなぐ" class="px-2 py-1 rounded-lg bg-indigo-950/85 hover:bg-indigo-800 text-indigo-300 border border-indigo-700/50 font-bold transition">🔗 親とつなぐ</button>
+              ${n.parentId ? `<button type="button" data-unlink-id="${n.id}" title="親とのつながりを切って独立カードにする" class="px-2 py-1 rounded-lg bg-purple-950/85 hover:bg-purple-800 text-purple-300 border border-purple-700/50 font-bold transition">✂ 親解除</button>` : ''}
               <button type="button" data-delete-id="${n.id}" class="px-2 py-1 rounded-lg bg-rose-950/85 hover:bg-rose-800 text-rose-300 border border-rose-700/50 font-bold transition">削除</button>
             </div>
             <button type="button" data-handoff-id="${n.id}" class="px-2.5 py-1 rounded-lg bg-gradient-to-r from-cyan-900 to-indigo-900 hover:from-cyan-700 hover:to-indigo-700 text-cyan-200 border border-cyan-600/60 font-bold transition">
@@ -1274,8 +1773,15 @@
         `;
 
         card.addEventListener('pointerdown', async (e) => {
-          if (e.target.closest('button')) return;
+          if (e.target.closest('button') || e.target.closest('.resize-handle')) return;
           if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+
+          // 親子接続モード中ならタップしたカードを親として接続確定
+          if (linkingChildId) {
+            e.stopPropagation();
+            await completeLinkToParent(linkingChildId, n.id);
+            return;
+          }
 
           if (inlineEditingId && inlineEditingId !== n.id) {
             await finishInlineEdit(false);
@@ -1312,7 +1818,8 @@
             if (navigator.vibrate) {
               try { navigator.vibrate(35); } catch (err) {}
             }
-            showToast('移動モード：そのままドラッグして配置できます');
+            const hasKids = nodes.some(item => item.parentId === n.id);
+            showToast(hasKids ? '移動モード：離すと子カードが周囲に自動整列します' : '移動モード：そのままドラッグして配置できます');
           }, 1000);
 
           pressContext = {
@@ -1331,7 +1838,40 @@
         });
       }
 
-      // 「+ ここから分岐」ボタンを押した時だけ下の入力・履歴パネルを開く
+      // 四隅リサイズハンドルのイベント登録
+      card.querySelectorAll('.resize-handle').forEach(handle => {
+        handle.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+          cancelPressContext();
+          isPanning = false;
+
+          if (selectedId !== n.id) {
+            selectedId = n.id;
+            updateSelectionVisualsOnly();
+          }
+
+          const corner = handle.getAttribute('data-resize-corner');
+          card.classList.add('is-resizing');
+          try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+
+          resizeContext = {
+            pointerId: e.pointerId,
+            node: n,
+            cardEl: card,
+            corner,
+            startClientX: e.clientX,
+            startClientY: e.clientY,
+            startX: n.x,
+            startY: n.y,
+            startW: getNodeW(n),
+            startH: getNodeH(n),
+            beforeNodesSnapshot: cloneNodesState(nodes),
+            changed: false
+          };
+        });
+      });
+
       card.querySelector('[data-branch-id]').addEventListener('click', async (e) => {
         e.stopPropagation();
         if (inlineEditingId) await finishInlineEdit(false);
@@ -1343,6 +1883,26 @@
         e.stopPropagation();
         await splitNodeByHeadings(n.id);
       });
+
+      const linkBtn = card.querySelector('[data-link-id]');
+      if (linkBtn) {
+        linkBtn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          if (linkingChildId === n.id) {
+            cancelLinkToParentMode();
+          } else {
+            await startLinkToParentMode(n.id);
+          }
+        });
+      }
+
+      const unlinkBtn = card.querySelector('[data-unlink-id]');
+      if (unlinkBtn) {
+        unlinkBtn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          await unlinkFromParent(n.id);
+        });
+      }
 
       card.querySelector('[data-delete-id]').addEventListener('click', async (e) => {
         e.stopPropagation();
@@ -1391,7 +1951,7 @@
     const list = document.getElementById('ancestry-list');
     const meta = document.getElementById('selected-node-meta');
     if (isNewRootMode) {
-      meta.textContent = '新規テーマ作成（新しい起点カードを追加）';
+      meta.textContent = '新規テーマ作成（近くの空きスペースに起点カードを追加）';
       list.innerHTML = '<p class="text-xs text-slate-400 text-center py-4">下の入力欄から新しいテーマの起点カードを作成します。</p>';
       return;
     }
@@ -1455,6 +2015,11 @@
 
     document.getElementById('detail-edit-title').value = n.title;
     document.getElementById('detail-edit-body').value = n.body;
+    const detailUnlinkBtn = document.getElementById('btn-detail-unlink');
+    if (detailUnlinkBtn) {
+      if (n.parentId) detailUnlinkBtn.classList.remove('hidden');
+      else detailUnlinkBtn.classList.add('hidden');
+    }
 
     renderDetailAttachments(n);
     document.getElementById('node-detail-modal').classList.remove('hidden');
@@ -1549,7 +2114,6 @@
     vp.addEventListener('pointerdown', async (e) => {
       if (e.target.closest('.node-card')) return;
 
-      // 背景キャンバスをタップしたらインライン編集を確定して閉じる
       if (inlineEditingId) {
         await finishInlineEdit(false);
       }
@@ -1575,7 +2139,51 @@
         activePointers.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
       }
 
-      // 2本指ピンチズーム
+      // 1. 四隅ドラッグによるカードリサイズ処理
+      if (resizeContext && resizeContext.pointerId === e.pointerId) {
+        const dx = (e.clientX - resizeContext.startClientX) / view.scale;
+        const dy = (e.clientY - resizeContext.startClientY) / view.scale;
+        const c = resizeContext.corner;
+
+        let newX = resizeContext.startX;
+        let newY = resizeContext.startY;
+        let newW = resizeContext.startW;
+        let newH = resizeContext.startH;
+
+        if (c.includes('e')) {
+          newW = Math.min(MAX_NODE_W, Math.max(MIN_NODE_W, Math.round(resizeContext.startW + dx)));
+        }
+        if (c.includes('w')) {
+          const proposedW = Math.min(MAX_NODE_W, Math.max(MIN_NODE_W, Math.round(resizeContext.startW - dx)));
+          newX = resizeContext.startX + (resizeContext.startW - proposedW);
+          newW = proposedW;
+        }
+        if (c.includes('s')) {
+          newH = Math.min(MAX_NODE_H, Math.max(MIN_NODE_H, Math.round(resizeContext.startH + dy)));
+        }
+        if (c.includes('n')) {
+          const proposedH = Math.min(MAX_NODE_H, Math.max(MIN_NODE_H, Math.round(resizeContext.startH - dy)));
+          newY = resizeContext.startY + (resizeContext.startH - proposedH);
+          newH = proposedH;
+        }
+
+        resizeContext.node.x = newX;
+        resizeContext.node.y = newY;
+        resizeContext.node.w = newW;
+        resizeContext.node.h = newH;
+        resizeContext.changed = true;
+
+        resizeContext.cardEl.style.left = `${newX}px`;
+        resizeContext.cardEl.style.top = `${newY}px`;
+        resizeContext.cardEl.style.width = `${newW}px`;
+        resizeContext.cardEl.style.height = `${newH}px`;
+
+        const ancestry = selectedId ? getAncestry(selectedId) : [];
+        renderEdges(new Set(ancestry.map(n => n.id)));
+        return;
+      }
+
+      // 2. 2本指ピンチズーム
       if (activePointers.size === 2) {
         cancelPressContext();
         const info = getPinchInfo();
@@ -1600,7 +2208,7 @@
         return;
       }
 
-      // 1秒長押しが成立した後のノードドラッグ移動
+      // 3. 1秒長押しが成立した後のノードドラッグ移動
       if (pressContext && pressContext.pointerId === e.pointerId && pressContext.isDragging) {
         const dx = (e.clientX - pressContext.startClientX) / view.scale;
         const dy = (e.clientY - pressContext.startClientY) / view.scale;
@@ -1617,18 +2225,17 @@
         return;
       }
 
-      // 長押し1秒が経つ前に8px以上指を動かした場合は「画面全体のスクロール（パン）」に切り替え
+      // 4. 長押し1秒が経つ前に8px以上指を動かした場合は画面全体のスクロール（パン）
       if (pressContext && pressContext.pointerId === e.pointerId && !pressContext.isDragging && !pressContext.cancelledForPan) {
         const distMoved = Math.hypot(e.clientX - pressContext.startClientX, e.clientY - pressContext.startClientY);
         if (distMoved > 8) {
           pressContext.cancelledForPan = true;
           clearTimeout(pressContext.timerId);
-          // スクロール開始時は下のパネルを自動で閉じて画面を広く使う
           if (sheetVisible) closeContextSheet();
         }
       }
 
-      // 画面全体のパン（スクロール）
+      // 5. 画面全体のパン（スクロール）
       if (isPanning && activePointers.size === 1) {
         view.x = e.clientX - panStart.x;
         view.y = e.clientY - panStart.y;
@@ -1636,18 +2243,30 @@
       }
     });
 
-    const handlePointerEnd = (e) => {
+    const handlePointerEnd = async (e) => {
       activePointers.delete(e.pointerId);
       if (activePointers.size < 2) {
         lastPinchDist = null;
         lastPinchCenter = null;
       }
 
+      // リサイズ終了処理
+      if (resizeContext && resizeContext.pointerId === e.pointerId) {
+        resizeContext.cardEl.classList.remove('is-resizing');
+        if (resizeContext.changed) {
+          pushUndoSnapshot(resizeContext.beforeNodesSnapshot);
+          await save();
+        }
+        resizeContext = null;
+        return;
+      }
+
       if (pressContext && pressContext.pointerId === e.pointerId) {
         const wasDragging = pressContext.isDragging;
         const moved = pressContext.movedDuringDrag;
         const beforeSnap = pressContext.beforeNodesSnapshot;
-        const tappedNodeId = pressContext.node.id;
+        const draggedNode = pressContext.node;
+        const tappedNodeId = draggedNode.id;
         const wasCancelledForPan = pressContext.cancelledForPan;
         const isHeaderTap = !!e.target.closest('.border-b');
 
@@ -1656,10 +2275,15 @@
         if (wasDragging) {
           if (moved) {
             if (beforeSnap) pushUndoSnapshot(beforeSnap);
-            save();
+            // 手動で親を移動させたら、その親につながる子孫カードだけをすぐ周囲にコンパクト整列させる
+            const childCount = arrangeSubtreeCompactAroundAnchor(draggedNode);
+            await save();
+            renderAll();
+            if (childCount > 0) {
+              showToast(`移動した親の周囲に子カード（${childCount}件）を整列しました`);
+            }
           }
         } else if (!wasCancelledForPan) {
-          // 短いタップ判定 → 380ms以内に同じノードを2回タップしたら「その場インライン編集」を起動
           const now = Date.now();
           if (
             lastTapInfo.nodeId === tappedNodeId &&
@@ -1701,7 +2325,6 @@
       applyTransform();
     }, { passive: false });
 
-    // Undo / Redo ボタン＆キーボードショートカット
     document.getElementById('btn-undo').addEventListener('click', performUndo);
     document.getElementById('btn-redo').addEventListener('click', performRedo);
 
@@ -1726,15 +2349,13 @@
       applyTransform();
     });
     document.getElementById('btn-fit-view').addEventListener('click', fitToScreen);
-    document.getElementById('btn-auto-layout').addEventListener('click', autoLayoutRadial);
+    document.getElementById('btn-auto-layout').addEventListener('click', autoLayoutSelectedTreeOnly);
 
-    // 「+ 新規テーマ」ボタンを押した時だけ下の入力・履歴・検索パネルを開く
     document.getElementById('btn-new-root').addEventListener('click', async () => {
       if (inlineEditingId) await finishInlineEdit(false);
       openContextSheet('new_root', true);
     });
 
-    // パネルを閉じるボタン
     document.getElementById('btn-close-sheet').addEventListener('click', () => {
       closeContextSheet();
     });
@@ -1769,45 +2390,61 @@
       const contentText = raw || '（添付ファイルのみ）';
       const autoSplit = document.getElementById('chk-auto-split').checked;
 
-      // 新規テーマモードの場合は親なし（ルート）として作成
       const parent = (!isNewRootMode && selectedId) ? nodes.find(n => n.id === selectedId) : null;
-      const baseX = parent ? parent.x : Math.round((-view.x + 80) / view.scale);
-      const baseY = parent ? parent.y : Math.round((-view.y + 80) / view.scale);
-
       const parts = autoSplit
         ? parseStructuredSections(contentText, activeRole)
         : [{ role: activeRole, title: makeAutoTitle(contentText), body: contentText }];
 
-      const outAngle = parent ? (Math.atan2(parent.y, parent.x) || 0) : 0;
-      const spread = Math.min(Math.PI * 1.1, parts.length * 0.42);
-      const startAngle = outAngle - spread / 2;
-
       let lastCreatedId = null;
 
-      parts.forEach((part, idx) => {
-        const ang = parts.length === 1 ? outAngle : startAngle + (spread * idx) / (parts.length - 1);
-        const nx = parent ? Math.round(baseX + Math.cos(ang) * RADIAL_STEP) : Math.round(baseX + idx * 600);
-        const ny = parent ? Math.round(baseY + Math.sin(ang) * RADIAL_STEP) : baseY;
-
-        const created = {
-          id: uid(),
-          parentId: parent ? parent.id : null,
-          role: part.role || activeRole,
-          title: part.title,
-          body: part.body,
-          attachments: idx === 0 ? [...pendingAttachments] : [],
-          x: nx,
-          y: ny
-        };
-        nodes.push(created);
-        lastCreatedId = created.id;
-      });
+      if (parent) {
+        parts.forEach((part, idx) => {
+          const created = normalizeNode({
+            id: uid(),
+            parentId: parent.id,
+            role: part.role || activeRole,
+            title: part.title,
+            body: part.body,
+            attachments: idx === 0 ? [...pendingAttachments] : [],
+            x: parent.x,
+            y: parent.y,
+            w: DEFAULT_NODE_W,
+            h: DEFAULT_NODE_H
+          });
+          nodes.push(created);
+          lastCreatedId = created.id;
+        });
+        // 親カードのすぐ周囲を囲むようにコンパクト配置
+        arrangeSubtreeCompactAroundAnchor(parent);
+      } else {
+        // 独立した新規テーマも、既存カードのすぐ近くに配置して離れさせない
+        let firstRootNode = null;
+        parts.forEach((part, idx) => {
+          const spot = findNearbySpotForIndependentNode(DEFAULT_NODE_W, DEFAULT_NODE_H);
+          const created = normalizeNode({
+            id: uid(),
+            parentId: idx === 0 ? null : firstRootNode.id,
+            role: part.role || activeRole,
+            title: part.title,
+            body: part.body,
+            attachments: idx === 0 ? [...pendingAttachments] : [],
+            x: spot.x,
+            y: spot.y,
+            w: DEFAULT_NODE_W,
+            h: DEFAULT_NODE_H
+          });
+          nodes.push(created);
+          if (idx === 0) firstRootNode = created;
+          lastCreatedId = created.id;
+        });
+        if (firstRootNode && parts.length > 1) {
+          arrangeSubtreeCompactAroundAnchor(firstRootNode);
+        }
+      }
 
       input.value = '';
       pendingAttachments = [];
       renderPendingAttachments();
-
-      // 追加完了後はパネルを自動で閉じて全画面キャンバスに戻す
       closeContextSheet();
 
       if (lastCreatedId) {
@@ -1816,7 +2453,7 @@
       }
       await save();
       renderAll();
-      showToast(parts.length > 1 ? `見出しごとに${parts.length}個のカードへ自動分岐しました` : 'マップに追加しました');
+      showToast(parts.length > 1 ? `見出しごとに${parts.length}個のカードへコンパクト分岐しました` : '近くに追加しました');
     });
 
     document.getElementById('btn-continue-in-gemini').addEventListener('click', () => {
@@ -1970,6 +2607,24 @@
       }
     });
 
+    document.getElementById('btn-cancel-linking').addEventListener('click', () => {
+      cancelLinkToParentMode();
+    });
+
+    document.getElementById('btn-detail-link').addEventListener('click', async () => {
+      if (!detailNodeId) return;
+      const targetId = detailNodeId;
+      await closeDetailModal();
+      await startLinkToParentMode(targetId);
+    });
+
+    document.getElementById('btn-detail-unlink').addEventListener('click', async () => {
+      if (!detailNodeId) return;
+      const targetId = detailNodeId;
+      await closeDetailModal();
+      await unlinkFromParent(targetId);
+    });
+
     document.getElementById('btn-delete-single').addEventListener('click', async () => {
       if (!detailNodeId) return;
       const targetId = detailNodeId;
@@ -2008,7 +2663,13 @@
       }
     });
 
+    // 保存・管理モーダル（JSON統合マージ＆プロンプトコピー）
     document.getElementById('btn-open-backup').addEventListener('click', () => {
+      const selNode = selectedId ? nodes.find(n => n.id === selectedId) : null;
+      const lbl = document.getElementById('merge-target-label');
+      lbl.textContent = selNode
+        ? `選択中「${selNode.title}」の子としてつなげる（未チェック時は近くの空き位置へ配置）`
+        : '選択中のカードの子としてつなげる（現在未選択のため近くの空き位置へ配置）';
       document.getElementById('backup-modal').classList.remove('hidden');
       document.getElementById('backup-modal').classList.add('flex');
     });
@@ -2016,6 +2677,47 @@
       document.getElementById('backup-modal').classList.add('hidden');
       document.getElementById('backup-modal').classList.remove('flex');
     });
+
+    // 会話一括JSON変換プロンプトをコピー
+    document.getElementById('btn-copy-json-prompt').addEventListener('click', async () => {
+      await copyTextSafe(AI_JSON_EXPORT_PROMPT);
+      showToast('JSON変換プロンプトをコピーしました！Geminiに貼り付けてください');
+    });
+
+    // 貼り付けたJSONテキストを既存ツリーに合体
+    document.getElementById('btn-merge-json-text').addEventListener('click', async () => {
+      const ta = document.getElementById('merge-json-textarea');
+      const raw = ta.value.trim();
+      if (!raw) {
+        showToast('JSONテキストを貼り付けてください', true);
+        return;
+      }
+      try {
+        await mergeJsonData(raw);
+        ta.value = '';
+        document.getElementById('btn-close-backup').click();
+      } catch (err) {
+        showToast('JSONの形式を読み取れませんでした（配列形式か確認してください）', true);
+      }
+    });
+
+    // JSONファイルを選択して既存ツリーに合体
+    document.getElementById('input-merge-json-file').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          await mergeJsonData(reader.result);
+          document.getElementById('btn-close-backup').click();
+        } catch (err) {
+          showToast('JSONファイルの形式が正しくありません', true);
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
     document.getElementById('btn-export-json').addEventListener('click', () => {
       const blob = new Blob([JSON.stringify(nodes, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
@@ -2033,13 +2735,12 @@
           if (Array.isArray(imported)) {
             if (inlineEditingId) await finishInlineEdit(false);
             pushUndoSnapshot();
-            nodes = imported;
-            nodes.forEach(n => { if (!Array.isArray(n.attachments)) n.attachments = []; });
+            nodes = imported.map(normalizeNode);
             selectedId = nodes[0]?.id || null;
             await save();
             renderAll();
             fitToScreen();
-            showToast('JSONを読み込みました');
+            showToast('JSONを読み込みました（全体復元）');
             document.getElementById('btn-close-backup').click();
           }
         } catch (err) {
@@ -2047,11 +2748,12 @@
         }
       };
       reader.readAsText(file);
+      e.target.value = '';
     });
     document.getElementById('btn-reset-demo').addEventListener('click', async () => {
       if (inlineEditingId) await finishInlineEdit(false);
       pushUndoSnapshot();
-      nodes = JSON.parse(JSON.stringify(DEFAULT_NODES));
+      nodes = JSON.parse(JSON.stringify(DEFAULT_NODES)).map(normalizeNode);
       selectedId = nodes[nodes.length - 1].id;
       await save();
       renderAll();
