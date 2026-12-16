@@ -1,0 +1,2213 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>会話マップAI v3 - 無限キャンバス型分岐チャット</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      background-color: #070b14;
+      color: #f1f5f9;
+      user-select: none;
+    }
+
+    /* 無限キャンバス背景 */
+    #canvas-viewport {
+      background-color: #090f1d;
+      background-image: radial-gradient(#1e293b 1.35px, transparent 1.35px);
+      background-size: 24px 24px;
+      touch-action: none;
+    }
+
+    /* カスタムスクロールバー */
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+
+    /* ノード状態スタイル */
+    .node-card {
+      transition: box-shadow 0.18s ease, opacity 0.18s ease, border-color 0.18s ease;
+    }
+    .node-selected {
+      box-shadow: 0 0 0 2.5px #22d3ee, 0 14px 32px -4px rgba(34, 211, 238, 0.45);
+      z-index: 20 !important;
+    }
+    .node-ancestor {
+      box-shadow: 0 0 0 1.5px rgba(52, 211, 153, 0.8), 0 8px 20px -4px rgba(15, 23, 42, 0.85);
+      z-index: 15 !important;
+    }
+    .node-search-hit {
+      box-shadow: 0 0 0 2.5px #f59e0b, 0 0 24px rgba(245, 158, 11, 0.55) !important;
+      z-index: 18 !important;
+    }
+    .node-dimmed {
+      opacity: 0.62;
+    }
+    .node-default {
+      box-shadow: 0 8px 20px -4px rgba(2, 6, 23, 0.75);
+    }
+
+    /* アクティブ経路のアニメーション */
+    @keyframes dashFlow {
+      to {
+        stroke-dashoffset: -24;
+      }
+    }
+    .edge-active {
+      stroke-dasharray: 6 6;
+      animation: dashFlow 1.1s linear infinite;
+    }
+
+    /* 選択中ノード内のテキストスクロール時のタッチ制御 */
+    .node-body-scroll {
+      overscroll-behavior: contain;
+    }
+    .node-selected .node-body-scroll {
+      touch-action: pan-y;
+      user-select: text;
+    }
+
+    .selectable-text {
+      user-select: text;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-[100dvh] w-screen overflow-hidden">
+
+  <!-- トップヘッダーバー（検索・操作・設定） -->
+  <header class="bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-2.5 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 z-30 shrink-0">
+    <!-- 左：タイトル＆モデル表示 -->
+    <div class="flex items-center gap-2 min-w-0">
+      <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-cyan-500 to-indigo-600 flex items-center justify-center shadow-md shadow-cyan-500/20 shrink-0">
+        <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+        </svg>
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-1.5">
+          <h1 class="font-bold text-xs sm:text-sm text-slate-100 truncate">会話マップAI</h1>
+          <span id="node-count-badge" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 border border-slate-700 font-mono shrink-0">0件</span>
+        </div>
+        <p id="active-model-badge" class="text-[10px] text-slate-400 truncate max-w-[130px] sm:max-w-[200px]">gemini-3.5-flash-lite</p>
+      </div>
+    </div>
+
+    <!-- 中央：キーワード検索＆ジャンプバー -->
+    <div class="order-3 sm:order-2 w-full sm:w-auto flex-1 max-w-md flex items-center gap-1 bg-slate-950/90 border border-slate-700/90 rounded-xl px-2.5 py-1">
+      <svg class="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+      </svg>
+      <input
+        type="text"
+        id="search-input"
+        placeholder="ノード検索（キーワードでジャンプ）..."
+        class="w-full bg-transparent text-xs text-slate-100 placeholder-slate-500 outline-none selectable-text"
+      />
+      <span id="search-counter" class="text-[10px] font-mono text-amber-300 shrink-0 hidden">0/0</span>
+      <button type="button" id="btn-search-prev" class="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white hidden" title="前の候補">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
+      </button>
+      <button type="button" id="btn-search-next" class="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white hidden" title="次の候補">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
+      </button>
+      <button type="button" id="btn-search-clear" class="p-1 rounded hover:bg-slate-800 text-slate-500 hover:text-slate-200 hidden" title="検索クリア">
+        <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+      </button>
+    </div>
+
+    <!-- 右：アクションボタン群 -->
+    <div class="order-2 sm:order-3 flex items-center gap-1 sm:gap-1.5 shrink-0">
+      <button id="btn-new-root" title="新しい話題（起点ノード）を作成" class="p-2 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 text-xs font-medium border border-slate-700 transition flex items-center gap-1">
+        <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+        </svg>
+        <span class="hidden md:inline">新規話題</span>
+      </button>
+
+      <button id="btn-auto-layout" title="折り返しコンパクト自動整列" class="p-2 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 text-xs font-medium border border-slate-700 transition flex items-center gap-1">
+        <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h10M4 18h14" />
+        </svg>
+        <span class="hidden md:inline">自動整列</span>
+      </button>
+
+      <button id="btn-open-settings" title="APIキー・会話ログ一括取込・保存" class="px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-semibold shadow-md shadow-indigo-600/25 transition flex items-center gap-1">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        <span>設定・取込</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- メインワークスペース -->
+  <div class="flex-1 flex flex-col lg:flex-row relative overflow-hidden">
+
+    <!-- 無限2Dキャンバス -->
+    <main id="canvas-viewport" class="flex-1 relative overflow-hidden cursor-grab active:cursor-grabbing">
+      <div id="canvas-world" class="absolute top-0 left-0 origin-top-left will-change-transform">
+        <svg id="edges-layer" class="overflow-visible pointer-events-none absolute top-0 left-0" width="1" height="1"></svg>
+        <div id="nodes-layer" class="relative"></div>
+      </div>
+
+      <!-- APIキー未設定バナー -->
+      <div id="api-warning-banner" class="hidden absolute top-3 left-3 right-3 sm:right-auto z-20 bg-amber-950/90 backdrop-blur-md border border-amber-500/50 rounded-2xl p-3 shadow-xl max-w-md">
+        <div class="flex items-start gap-2.5">
+          <span class="text-amber-400 text-base leading-none mt-0.5">🔑</span>
+          <div class="flex-1 text-xs">
+            <p class="font-semibold text-amber-200">Gemini APIキーが未設定です</p>
+            <p class="text-amber-300/85 mt-0.5 leading-relaxed">現在テスト応答モードです。「設定・取込」からGoogle AI Studioの無料APIキーを設定すると本物のAIと対話できます。</p>
+            <button id="btn-banner-settings" class="mt-2 px-3 py-1 rounded-xl bg-amber-500 text-slate-950 font-bold text-[11px] hover:bg-amber-400 transition">
+              APIキー設定・ログ取込を開く
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 左下：ミニマップ（タップ・ドラッグで高速視点移動） -->
+      <div id="minimap-wrapper" class="absolute bottom-[132px] lg:bottom-4 left-3 z-20 flex flex-col items-start gap-1.5">
+        <div id="minimap-box" class="w-36 h-24 sm:w-44 sm:h-28 bg-slate-950/90 backdrop-blur-md border border-slate-700/90 rounded-xl shadow-2xl overflow-hidden relative cursor-crosshair">
+          <canvas id="minimap-canvas" class="w-full h-full block"></canvas>
+          <span class="absolute top-1 left-1.5 text-[9px] font-mono text-slate-500 pointer-events-none">MINIMAP</span>
+        </div>
+        <button id="btn-toggle-minimap" class="px-2 py-0.5 rounded-lg bg-slate-900/90 border border-slate-700/80 text-[10px] text-slate-300 hover:text-white shadow">
+          ミニマップ隠す
+        </button>
+      </div>
+
+      <!-- 右下：広域ズームコントロール（5%〜300%）＋ 全体フィット -->
+      <div class="absolute bottom-[132px] lg:bottom-4 right-3 z-20 flex items-center gap-1 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 p-1 rounded-xl shadow-xl">
+        <button id="btn-zoom-out" class="w-8 h-8 rounded-lg hover:bg-slate-800 active:bg-slate-700 flex items-center justify-center text-slate-200" title="縮小（最小5%）">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 12H4" /></svg>
+        </button>
+        <span id="zoom-level-label" class="text-[11px] font-mono text-cyan-300 w-11 text-center font-semibold">100%</span>
+        <button id="btn-zoom-in" class="w-8 h-8 rounded-lg hover:bg-slate-800 active:bg-slate-700 flex items-center justify-center text-slate-200" title="拡大（最大300%）">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" /></svg>
+        </button>
+        <div class="w-px h-5 bg-slate-700 mx-0.5"></div>
+        <button id="btn-fit-view" class="px-2.5 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-[11px] font-bold text-slate-100 transition" title="全ノードを画面内に収める">
+          全体
+        </button>
+      </div>
+    </main>
+
+    <!-- チャット・文脈パネル（スマホ：ボトムシート / PC：右サイドバー） -->
+    <aside id="chat-sheet" class="fixed lg:static inset-x-0 bottom-0 lg:inset-auto lg:w-[410px] bg-slate-900/95 backdrop-blur-xl border-t lg:border-t-0 lg:border-l border-slate-700/90 rounded-t-3xl lg:rounded-none flex flex-col z-30 transition-all duration-300 ease-out shadow-[0_-10px_35px_rgba(0,0,0,0.65)] lg:shadow-none h-[122px] lg:h-full">
+      
+      <!-- スマホ用開閉ハンドルバー -->
+      <div id="sheet-toggle-header" class="px-4 pt-2 pb-2 border-b border-slate-800/90 flex items-center justify-between cursor-pointer lg:cursor-default shrink-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <div class="w-8 h-1 rounded-full bg-slate-600 lg:hidden mr-1 shrink-0"></div>
+          <span class="w-2 h-2 rounded-full bg-cyan-400 shrink-0"></span>
+          <span id="selected-node-meta" class="text-xs font-bold text-slate-200 truncate">文脈パス（選択中の枝）</span>
+        </div>
+        <button type="button" id="btn-toggle-sheet" class="lg:hidden px-2.5 py-1 rounded-lg bg-slate-800 text-cyan-300 text-[11px] font-semibold border border-slate-700 shrink-0">
+          履歴を開く ▲
+        </button>
+      </div>
+
+      <!-- 遡り会話履歴リスト -->
+      <div id="ancestry-list" class="flex-1 overflow-y-auto p-3.5 space-y-2.5 custom-scroll hidden lg:block">
+        <!-- JSで描画 -->
+      </div>
+
+      <!-- 返信・分岐入力フォーム -->
+      <div class="p-2.5 sm:p-3.5 bg-slate-950/75 border-t border-slate-800/80 shrink-0">
+        <form id="reply-form" class="flex items-end gap-2">
+          <div class="flex-1 relative">
+            <textarea
+              id="reply-input"
+              rows="1"
+              placeholder="選択中のノードから枝を伸ばして質問..."
+              class="w-full rounded-2xl bg-slate-900 border border-slate-700 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 text-sm text-slate-100 placeholder-slate-500 px-3.5 py-2.5 resize-none outline-none transition max-h-28 custom-scroll selectable-text"
+            ></textarea>
+          </div>
+          <button
+            type="submit"
+            id="btn-send"
+            class="h-10 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 disabled:opacity-50 text-white text-xs font-bold shadow-lg shadow-indigo-600/30 transition flex items-center gap-1 shrink-0"
+          >
+            <span>送信</span>
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M12 5l7 7-7 7" />
+            </svg>
+          </button>
+        </form>
+      </div>
+    </aside>
+  </div>
+
+  <!-- モーダル1：拡大・固定閲覧＆編集モーダル（キャンバス完全ロック） -->
+  <div id="node-detail-modal" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md hidden items-center justify-center p-2.5 sm:p-5">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-2xl max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden">
+      <!-- モーダル上部ヘッダー -->
+      <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2 bg-slate-900/95 shrink-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="detail-role-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-sky-500/20 text-sky-300 shrink-0">あなた</span>
+          <span id="detail-step-label" class="text-xs text-slate-400 font-mono truncate">#1</span>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" id="btn-detail-copy" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition">
+            コピー
+          </button>
+          <button type="button" id="btn-detail-mode-toggle" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition">
+            編集モード
+          </button>
+          <button type="button" id="btn-close-detail" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white ml-1" title="閉じる">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 閲覧モード領域（固定表示・快適スクロール） -->
+      <div id="detail-view-pane" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3 custom-scroll selectable-text">
+        <h2 id="detail-view-title" class="text-base sm:text-lg font-bold text-cyan-300 border-b border-slate-800 pb-2"></h2>
+        <div id="detail-view-body" class="text-sm sm:text-[15px] leading-relaxed text-slate-100 whitespace-pre-wrap break-words"></div>
+      </div>
+
+      <!-- 編集モード領域（タイトル＋本文編集） -->
+      <div id="detail-edit-pane" class="hidden flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 custom-scroll">
+        <div>
+          <label class="block text-[11px] font-bold text-slate-400 mb-1">見出しタイトル（マップカード上部に強調表示）</label>
+          <input
+            type="text"
+            id="detail-edit-title"
+            placeholder="ノードの要約タイトル..."
+            class="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-cyan-500 text-sm font-bold text-cyan-200 px-3.5 py-2.5 outline-none selectable-text"
+          />
+        </div>
+        <div class="flex-1 flex flex-col">
+          <label class="block text-[11px] font-bold text-slate-400 mb-1">メッセージ本文</label>
+          <textarea
+            id="detail-edit-body"
+            rows="10"
+            class="w-full rounded-2xl bg-slate-950 border border-slate-700 focus:border-cyan-500 text-sm leading-relaxed text-slate-100 p-3.5 outline-none resize-y custom-scroll selectable-text"
+          ></textarea>
+        </div>
+      </div>
+
+      <!-- モーダル下部アクションバー -->
+      <div class="px-4 py-3 border-t border-slate-800 bg-slate-950/80 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <!-- 削除コントロール -->
+        <div class="flex items-center gap-1.5">
+          <button type="button" id="btn-delete-single" class="px-2.5 py-1.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 text-rose-300 border border-rose-800/60 text-[11px] font-semibold" title="このノードだけ消して子ノードを親へ繋ぎ直す">
+            このノードのみ削除
+          </button>
+          <button type="button" id="btn-delete-subtree" class="px-2.5 py-1.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 text-rose-300 border border-rose-800/60 text-[11px] font-semibold" title="このノードと配下の分岐をすべて削除">
+            枝ごと削除
+          </button>
+        </div>
+
+        <!-- 右側：分岐作成 / 保存ボタン -->
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" id="btn-detail-branch" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow transition">
+            + ここから分岐して質問
+          </button>
+          <button type="button" id="btn-detail-save" class="hidden px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 text-xs font-bold shadow transition">
+            変更を保存
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- モーダル2：設定・会話ログ一括インポート・バックアップ -->
+  <div id="settings-modal" class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm hidden items-center justify-center p-3 sm:p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-lg max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between shrink-0">
+        <h3 class="text-sm font-bold text-slate-100">⚙️ 設定・会話ログ一括取込・バックアップ</h3>
+        <button id="btn-close-settings" class="p-1.5 rounded-xl bg-slate-800 text-slate-400 hover:text-white">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-4 custom-scroll text-xs">
+
+        <!-- 1. スマート会話ログ一括インポート -->
+        <section class="space-y-2.5 bg-indigo-950/35 p-3.5 rounded-2xl border border-indigo-500/40">
+          <div class="flex items-center justify-between">
+            <label class="font-bold text-indigo-200 text-xs">📥 会話ログ丸ごと貼り付け（スマート自動結合）</label>
+            <span class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">細切れ防止</span>
+          </div>
+          <p class="text-[11px] text-slate-300/90 leading-relaxed">
+            共有ページ等を「全選択 → コピー」したテキストを貼り付けてください。余分なUI文言を除去し、細切れにならないよう自然な会話ターン単位にまとめて折り返し配置します。
+          </p>
+          <textarea
+            id="bulk-import-textarea"
+            rows="4"
+            placeholder="ここにコピーした会話ログ全体を貼り付け..."
+            class="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-indigo-500 text-slate-100 p-2.5 text-xs outline-none resize-none custom-scroll selectable-text"
+          ></textarea>
+          <div class="flex items-center gap-2">
+            <input type="checkbox" id="checkbox-replace-map" checked class="rounded bg-slate-800 border-slate-600 text-indigo-500 focus:ring-indigo-500" />
+            <label for="checkbox-replace-map" class="text-[11px] text-slate-300 cursor-pointer">既存のマップを置き換える（オフで追加配置）</label>
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-0.5">
+            <button type="button" id="btn-bulk-auto-split" class="px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold transition text-center">
+              自動結合してマップ化
+            </button>
+            <button type="button" id="btn-bulk-single-root" class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-semibold border border-slate-700 transition text-center">
+              1つの起点ノードにまとめる
+            </button>
+          </div>
+        </section>
+
+        <!-- 2. Gemini APIキー & モデル設定 -->
+        <section class="space-y-2.5 bg-slate-950/60 p-3.5 rounded-2xl border border-slate-800">
+          <div class="flex items-center justify-between">
+            <label class="font-bold text-slate-200 text-xs">🔑 Google AI Studio APIキー</label>
+            <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">無料枠対応</span>
+          </div>
+          <input
+            type="password"
+            id="input-api-key"
+            placeholder="AIzaSy... を貼り付け"
+            class="w-full rounded-xl bg-slate-900 border border-slate-700 focus:border-indigo-500 text-slate-100 px-3 py-2.5 text-xs outline-none selectable-text"
+          />
+
+          <div class="pt-1 space-y-1.5">
+            <label class="block font-semibold text-slate-300">使用AIモデル（選択または直接入力）</label>
+            <select id="select-model-preset" class="w-full rounded-xl bg-slate-900 border border-slate-700 text-slate-100 px-3 py-2 text-xs outline-none">
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite（デフォルト・無料枠推奨）</option>
+              <option value="gemini-3.5-flash">gemini-3.5-flash（高性能バランス）</option>
+              <option value="gemini-2.5-pro">gemini-2.5-pro（高度推論）</option>
+              <option value="gemini-3.1-pro">gemini-3.1-pro（最上位推論）</option>
+              <option value="custom">カスタムモデル名を直接入力...</option>
+            </select>
+            <input
+              type="text"
+              id="input-model-name"
+              value="gemini-3.5-flash-lite"
+              placeholder="モデルIDを入力..."
+              class="w-full rounded-xl bg-slate-900 border border-slate-700 focus:border-indigo-500 text-emerald-300 font-mono px-3 py-2 text-xs outline-none selectable-text"
+            />
+          </div>
+
+          <div class="pt-1">
+            <label class="block font-semibold text-slate-300 mb-1">システムプロンプト（AIの振る舞い指示）</label>
+            <textarea
+              id="input-system-prompt"
+              rows="2"
+              class="w-full rounded-xl bg-slate-900 border border-slate-700 focus:border-indigo-500 text-slate-200 p-2 text-xs outline-none resize-none selectable-text"
+            ></textarea>
+          </div>
+
+          <div class="flex justify-end pt-1">
+            <button type="button" id="btn-save-api" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition">
+              API設定を保存
+            </button>
+          </div>
+        </section>
+
+        <!-- 3. JSONバックアップ保存・復元 -->
+        <section class="space-y-2 bg-slate-950/60 p-3.5 rounded-2xl border border-slate-800">
+          <h4 class="font-bold text-slate-200">💾 JSONファイル保存・復元</h4>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="btn-export-json" class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold border border-slate-700">
+              📥 JSON保存
+            </button>
+            <label class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold border border-slate-700 flex items-center justify-center cursor-pointer">
+              <span>📤 JSON読込</span>
+              <input type="file" id="input-import-json" accept=".json,application/json" class="hidden" />
+            </label>
+          </div>
+        </section>
+
+        <!-- 4. 初期化 -->
+        <section class="pt-1 flex items-center justify-between">
+          <span class="text-[11px] text-slate-500">サンプルマップへ戻す</span>
+          <button type="button" id="btn-reset-map" class="px-3 py-1.5 rounded-xl bg-rose-950/60 hover:bg-rose-900/70 text-rose-300 border border-rose-800/60 text-[11px] font-semibold">
+            マップを初期化
+          </button>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- モーダル3：新規話題（起点ノード）作成 -->
+  <div id="new-root-modal" class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-md flex flex-col shadow-2xl">
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-100">新しい話題（起点ノード）を作成</h3>
+        <button id="btn-close-root-modal" class="p-1.5 rounded-xl bg-slate-800 text-slate-400 hover:text-white">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <form id="new-root-form" class="p-4 space-y-3">
+        <p class="text-xs text-slate-400">既存の会話とは独立した新しい起点ノードをキャンバスに作成します。</p>
+        <textarea id="new-root-input" rows="3" required placeholder="新しいテーマや最初の質問を入力..." class="w-full rounded-2xl bg-slate-950 border border-slate-700 focus:border-indigo-500 text-sm text-slate-100 p-3 outline-none resize-none selectable-text"></textarea>
+        <div class="flex justify-end gap-2">
+          <button type="button" id="btn-cancel-root" class="px-3.5 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-medium">キャンセル</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">作成して送信</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2 w-max max-w-[90vw]"></div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. 定数・ローカルストレージキー・初期データ
+     * ============================================================================
+     */
+    const STORAGE_KEY_NODES = "conv_map_v3_nodes";
+    const STORAGE_KEY_SELECTED = "conv_map_v3_selected";
+    const STORAGE_KEY_API = "conv_map_v3_api";
+    const STORAGE_KEY_VIEWPORT = "conv_map_v3_viewport";
+
+    const DEFAULT_MODEL = "gemini-3.5-flash-lite";
+    const DEFAULT_SYSTEM_PROMPT = "あなたは無限キャンバス型の会話マップ上で対話する優秀なAIアシスタントです。過去の任意の地点から分岐した文脈を正確に踏まえ、簡潔かつ的確な日本語で回答してください。";
+
+    const NODE_WIDTH = 285;
+    const HORIZONTAL_GAP = 340;
+    const VERTICAL_GAP = 225;
+    const MIN_ZOOM = 0.05; // 5%
+    const MAX_ZOOM = 3.0;  // 300%
+
+    function extractAutoTitle(content, role) {
+      if (!content) return role === "user" ? "新規質問" : "AI応答";
+      const firstLine = content.split("\n").map(l => l.trim()).find(l => l.length > 0) || "";
+      const cleaned = firstLine.replace(/^[#>*\-\d\.\s]+/, "").trim();
+      if (!cleaned) return role === "user" ? "質問ノード" : "AI回答";
+      return cleaned.length > 26 ? cleaned.slice(0, 26) + "…" : cleaned;
+    }
+
+    function getInitialSeedNodes() {
+      const c1 = "マップ上でトーク内容が見れるAIチャットボットを作りたい。長文でも読みやすく、どの地点からでも自由に枝分かれできるようにしたい。";
+      const c2 = "会話マップAI v3へようこそ！\n\n・ノードをタップして選択すると、選択中カード内の文章をそのままスクロールして読めます（カード自体は動きません）。\n・「拡大・編集」またはダブルタップで固定の全画面閲覧・タイトル編集・削除が可能です。\n・右下の「全体」ボタンや5%〜300%のピンチズーム、左下のミニマップで大規模ツリーも快適に移動できます。";
+      return {
+        "n_start_1": {
+          id: "n_start_1",
+          parentId: null,
+          role: "user",
+          title: "会話マップAIの要件と操作確認",
+          content: c1,
+          timestamp: "Start",
+          position: { x: 60, y: 140 }
+        },
+        "n_start_2": {
+          id: "n_start_2",
+          parentId: "n_start_1",
+          role: "assistant",
+          title: "会話マップAI v3の基本操作ガイド",
+          content: c2,
+          timestamp: "AI",
+          position: { x: 400, y: 140 }
+        }
+      };
+    }
+
+    // 状態オブジェクト
+    let nodesMap = {};
+    let apiSettings = {
+      apiKey: "",
+      modelId: DEFAULT_MODEL,
+      systemPrompt: DEFAULT_SYSTEM_PROMPT
+    };
+
+    let state = {
+      selectedNodeId: "n_start_2",
+      detailNodeId: null,
+      isDetailEditMode: false,
+      isSheetExpanded: false,
+      isMinimapVisible: true,
+      pan: { x: 30, y: 40 },
+      zoom: 0.9,
+      // ドラッグ・パン・ピンチ管理
+      isPanning: false,
+      panStart: { x: 0, y: 0 },
+      draggingNodeId: null,
+      dragOffset: { x: 0, y: 0 },
+      hasDraggedNode: false,
+      isPinching: false,
+      initialPinchDist: 0,
+      initialPinchZoom: 1,
+      pinchCenter: { x: 0, y: 0 },
+      lastTapTime: 0,
+      lastTapNodeId: null,
+      // 検索状態
+      searchQuery: "",
+      searchMatches: [],
+      searchIndex: -1,
+      isGenerating: false
+    };
+
+    // DOM参照
+    const viewportEl = document.getElementById("canvas-viewport");
+    const worldEl = document.getElementById("canvas-world");
+    const edgesLayerEl = document.getElementById("edges-layer");
+    const nodesLayerEl = document.getElementById("nodes-layer");
+    const zoomLabelEl = document.getElementById("zoom-level-label");
+    const ancestryListEl = document.getElementById("ancestry-list");
+    const selectedNodeMetaEl = document.getElementById("selected-node-meta");
+    const replyFormEl = document.getElementById("reply-form");
+    const replyInputEl = document.getElementById("reply-input");
+    const btnSendEl = document.getElementById("btn-send");
+    const chatSheetEl = document.getElementById("chat-sheet");
+    const btnToggleSheetEl = document.getElementById("btn-toggle-sheet");
+    const apiWarningBannerEl = document.getElementById("api-warning-banner");
+    const activeModelBadgeEl = document.getElementById("active-model-badge");
+    const nodeCountBadgeEl = document.getElementById("node-count-badge");
+
+    // ミニマップDOM
+    const minimapBoxEl = document.getElementById("minimap-box");
+    const minimapCanvasEl = document.getElementById("minimap-canvas");
+    const minimapCtx = minimapCanvasEl.getContext("2d");
+    let minimapTransform = { scale: 1, minX: 0, minY: 0, offsetX: 0, offsetY: 0 };
+
+    /**
+     * ============================================================================
+     * 2. ストレージ保存・復元
+     * ============================================================================
+     */
+    function loadAllFromStorage() {
+      try {
+        const savedNodes = localStorage.getItem(STORAGE_KEY_NODES);
+        const savedSelected = localStorage.getItem(STORAGE_KEY_SELECTED);
+        const savedApi = localStorage.getItem(STORAGE_KEY_API);
+        const savedViewport = localStorage.getItem(STORAGE_KEY_VIEWPORT);
+
+        if (savedNodes) {
+          const parsed = JSON.parse(savedNodes);
+          if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
+            nodesMap = parsed;
+            // 既存データにtitleがない場合は自動補完
+            Object.values(nodesMap).forEach(n => {
+              if (!n.title) n.title = extractAutoTitle(n.content, n.role);
+            });
+          } else {
+            nodesMap = getInitialSeedNodes();
+          }
+        } else {
+          nodesMap = getInitialSeedNodes();
+        }
+
+        if (savedSelected && nodesMap[savedSelected]) {
+          state.selectedNodeId = savedSelected;
+        } else {
+          state.selectedNodeId = Object.keys(nodesMap)[0];
+        }
+
+        if (savedApi) {
+          const parsedApi = JSON.parse(savedApi);
+          apiSettings = {
+            apiKey: parsedApi.apiKey || "",
+            modelId: parsedApi.modelId || DEFAULT_MODEL,
+            systemPrompt: parsedApi.systemPrompt || DEFAULT_SYSTEM_PROMPT
+          };
+        }
+
+        if (savedViewport) {
+          const vp = JSON.parse(savedViewport);
+          if (typeof vp.zoom === "number" && vp.pan) {
+            state.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, vp.zoom));
+            state.pan = vp.pan;
+          }
+        }
+      } catch (e) {
+        nodesMap = getInitialSeedNodes();
+      }
+      updateApiUI();
+    }
+
+    function saveGraphState() {
+      try {
+        localStorage.setItem(STORAGE_KEY_NODES, JSON.stringify(nodesMap));
+        localStorage.setItem(STORAGE_KEY_SELECTED, state.selectedNodeId);
+        localStorage.setItem(STORAGE_KEY_VIEWPORT, JSON.stringify({ pan: state.pan, zoom: state.zoom }));
+      } catch (e) {}
+    }
+
+    function saveApiSettings() {
+      try {
+        localStorage.setItem(STORAGE_KEY_API, JSON.stringify(apiSettings));
+      } catch (e) {}
+      updateApiUI();
+    }
+
+    function updateApiUI() {
+      const hasKey = apiSettings.apiKey && apiSettings.apiKey.trim().length > 10;
+      activeModelBadgeEl.textContent = apiSettings.modelId || DEFAULT_MODEL;
+      if (hasKey) {
+        apiWarningBannerEl.classList.add("hidden");
+      } else {
+        apiWarningBannerEl.classList.remove("hidden");
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 3. ユーティリティ & ツリー経路計算
+     * ============================================================================
+     */
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      const toast = document.createElement("div");
+      const styles = {
+        info: "bg-slate-800 text-slate-100 border-slate-700",
+        success: "bg-emerald-950/95 text-emerald-200 border-emerald-700/70",
+        error: "bg-rose-950/95 text-rose-200 border-rose-700/70"
+      };
+      toast.className = `px-3.5 py-2 rounded-2xl border text-xs font-medium shadow-xl backdrop-blur-md transition-all duration-300 ${styles[type] || styles.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = "0";
+        setTimeout(() => toast.remove(), 300);
+      }, 2600);
+    }
+
+    function getCurrentTimeStr() {
+      const now = new Date();
+      return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    }
+
+    function generateNodeId() {
+      return "n_" + Date.now().toString(36) + "_" + Math.random().toString(36).substring(2, 6);
+    }
+
+    function escapeHtml(str) {
+      if (!str) return "";
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function getAncestryChain(nodeId) {
+      const chain = [];
+      let current = nodesMap[nodeId];
+      const visited = new Set();
+      while (current && !visited.has(current.id)) {
+        visited.add(current.id);
+        chain.unshift(current);
+        current = current.parentId ? nodesMap[current.parentId] : null;
+      }
+      return chain;
+    }
+
+    function getChildNodes(parentId) {
+      return Object.values(nodesMap).filter(n => n.parentId === parentId);
+    }
+
+    /**
+     * ============================================================================
+     * 4. Gemini API 呼び出し（parentIdを遡った完全な文脈パスを送信）
+     * ============================================================================
+     */
+    async function generateAIResponse(ancestryChain) {
+      const key = (apiSettings.apiKey || "").trim();
+
+      if (!key) {
+        await new Promise(r => setTimeout(r, 400));
+        const lastMsg = ancestryChain[ancestryChain.length - 1]?.content || "";
+        return `【テスト応答モード】\n「${lastMsg.slice(0, 45)}${lastMsg.length > 45 ? "…" : ""}」への新しい枝を作成しました。\n\n※「設定・取込」からGoogle AI Studioの無料APIキーを保存すると、${apiSettings.modelId} がこの枝の履歴（全${ancestryChain.length}ノード）を踏まえて回答します。`;
+      }
+
+      const modelId = (apiSettings.modelId || DEFAULT_MODEL).trim();
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(key)}`;
+
+      const contents = [];
+      for (const node of ancestryChain) {
+        if (!node.content || node.isLoading) continue;
+        const apiRole = node.role === "assistant" ? "model" : "user";
+        if (contents.length > 0 && contents[contents.length - 1].role === apiRole) {
+          contents[contents.length - 1].parts[0].text += "\n\n" + node.content;
+        } else {
+          contents.push({
+            role: apiRole,
+            parts: [{ text: node.content }]
+          });
+        }
+      }
+
+      if (contents.length === 0 || contents[contents.length - 1].role !== "user") {
+        contents.push({
+          role: "user",
+          parts: [{ text: "ここまでの文脈を踏まえて簡潔に返答してください。" }]
+        });
+      }
+
+      const payload = {
+        contents,
+        systemInstruction: {
+          parts: [{ text: apiSettings.systemPrompt || DEFAULT_SYSTEM_PROMPT }]
+        }
+      };
+
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          const errMsg = data?.error?.message || `HTTP ${res.status}`;
+          return `⚠️ APIエラー: ${errMsg}\n（「設定・取込」のAPIキーやモデルIDを確認してください）`;
+        }
+        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        return text ? text.trim() : "（AIからの応答が空でした）";
+      } catch (err) {
+        return `⚠️ 通信エラーが発生しました: ${err.message}`;
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 5. スマート会話ログ一括パーサー（細切れ防止・ノイズ除去）
+     * ============================================================================
+     */
+    function parseConversationSmart(rawText) {
+      // WebUI由来のノイズ行を除去
+      const exactNoiseSet = new Set([
+        "sign in", "google apps", "main menu", "gemini", "google ai",
+        "published with gemini", "report legal issue", "privacy & terms",
+        "opens in a new window", "show thinking", "hide thinking",
+        "思考プロセスを表示", "思考プロセスを非表示", "回答を再生成", "エクスポート",
+        "コピー", "copy", "share", "共有", "more_vert", "content_copy",
+        "thumb_up", "thumb_down", "volume_up", "edit", "refresh"
+      ]);
+
+      const regexNoiseList = [
+        /^Gemini は不正確な情報を表示することがあるため/,
+        /^Gemini can make mistakes/i,
+        /^\d{1,2}:\d{2}(\s?[AP]M)?$/i,
+        /^https?:\/\/share\.gemini\.google\/\S+$/i
+      ];
+
+      const lines = rawText.replace(/\r\n/g, "\n").split("\n");
+      const filteredLines = [];
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (exactNoiseSet.has(trimmed.toLowerCase())) continue;
+        if (regexNoiseList.some(rx => rx.test(trimmed))) continue;
+        filteredLines.push(line);
+      }
+
+      const cleanedText = filteredLines.join("\n").trim();
+      if (!cleanedText) return [];
+
+      // 明示的な発言者ラベルがある場合
+      const speakerHeaderRegex = /^(?:あなた|User|ユーザー|質問|Q)\s*[:：]\s*(.*)$|^(?:AI|Gemini|Assistant|Model|回答|A)\s*[:：]\s*(.*)$/i;
+      const hasExplicitSpeakers = cleanedText.split("\n").some(l => speakerHeaderRegex.test(l.trim()));
+
+      if (hasExplicitSpeakers) {
+        const turns = [];
+        let role = "user";
+        let buf = [];
+
+        for (const line of cleanedText.split("\n")) {
+          const t = line.trim();
+          const uMatch = t.match(/^(?:あなた|User|ユーザー|質問|Q)\s*[:：]\s*(.*)$/i);
+          const aMatch = t.match(/^(?:AI|Gemini|Assistant|Model|回答|A)\s*[:：]\s*(.*)$/i);
+          if (uMatch) {
+            if (buf.join("\n").trim()) turns.push({ role, content: buf.join("\n").trim() });
+            role = "user";
+            buf = uMatch[1] ? [uMatch[1]] : [];
+          } else if (aMatch) {
+            if (buf.join("\n").trim()) turns.push({ role, content: buf.join("\n").trim() });
+            role = "assistant";
+            buf = aMatch[1] ? [aMatch[1]] : [];
+          } else {
+            buf.push(line);
+          }
+        }
+        if (buf.join("\n").trim()) turns.push({ role, content: buf.join("\n").trim() });
+        return turns;
+      }
+
+      // ラベルなしの共有リンク全選択コピー用：
+      // 空行で段落に分けた後、「ユーザーの短い質問」と「AIの長文回答（見出し・箇条書き・コード・複数段落）」を賢く統合して細切れを防ぐ
+      const paragraphs = cleanedText
+        .split(/\n{2,}/)
+        .map(p => p.trim())
+        .filter(Boolean);
+
+      if (paragraphs.length <= 1) {
+        return [{ role: "user", content: cleanedText }];
+      }
+
+      function looksLikeUserPrompt(p) {
+        // コードブロック、見出し(#)、箇条書き、表(|)、または240文字超の長文はAI回答の一部と判定
+        if (p.includes("```") || p.includes("| ---")) return false;
+        if (/^(?:#{1,4}\s|[-*•]\s|\d+\.\s|>\s)/.test(p)) return false;
+        if (p.length > 240) return false;
+        if (p.split("\n").length > 4) return false;
+        return true;
+      }
+
+      const turns = [];
+      let currentRole = "user";
+      let currentParts = [paragraphs[0]];
+
+      for (let i = 1; i < paragraphs.length; i++) {
+        const p = paragraphs[i];
+        if (currentRole === "user") {
+          // ユーザー発言が連続する短い行なら結合、それ以外はAIターンへ切替
+          if (looksLikeUserPrompt(p) && currentParts.join("\n").length < 140 && i < paragraphs.length - 1 && !looksLikeUserPrompt(paragraphs[i + 1])) {
+            currentParts.push(p);
+          } else {
+            turns.push({ role: "user", content: currentParts.join("\n\n") });
+            currentRole = "assistant";
+            currentParts = [p];
+          }
+        } else {
+          // AI応答蓄積中：明確に短いユーザー質問らしい段落が来て、かつ後ろにまだ続きがあるときだけ次のユーザーターンへ切り替える
+          if (looksLikeUserPrompt(p) && i < paragraphs.length - 1) {
+            turns.push({ role: "assistant", content: currentParts.join("\n\n") });
+            currentRole = "user";
+            currentParts = [p];
+          } else {
+            currentParts.push(p);
+          }
+        }
+      }
+
+      if (currentParts.length > 0) {
+        turns.push({ role: currentRole, content: currentParts.join("\n\n") });
+      }
+
+      return turns;
+    }
+
+    function executeBulkImport(mode) {
+      const raw = document.getElementById("bulk-import-textarea").value;
+      const replaceExisting = document.getElementById("checkbox-replace-map").checked;
+
+      if (!raw || !raw.trim()) {
+        showToast("貼り付け欄にテキストを入力してください", "error");
+        return;
+      }
+
+      const turns = mode === "single"
+        ? [{ role: "user", content: raw.trim() }]
+        : parseConversationSmart(raw);
+
+      if (turns.length === 0) {
+        showToast("取り込める会話テキストが見つかりませんでした", "error");
+        return;
+      }
+
+      if (replaceExisting) {
+        nodesMap = {};
+      }
+
+      const existing = Object.values(nodesMap);
+      const baseY = existing.length > 0
+        ? Math.max(...existing.map(n => n.position.y)) + VERTICAL_GAP + 80
+        : 80;
+
+      // 横に伸びすぎないよう6ステップごとに折り返すコンパクト配置
+      const COLS_PER_ROW = 6;
+      let prevId = null;
+      let lastId = null;
+
+      turns.forEach((turn, idx) => {
+        const id = generateNodeId();
+        const row = Math.floor(idx / COLS_PER_ROW);
+        const colInRow = idx % COLS_PER_ROW;
+        // 蛇行（ジグザグ）配置にして折り返し線を短く美しく保つ
+        const effectiveCol = row % 2 === 0 ? colInRow : (COLS_PER_ROW - 1 - colInRow);
+
+        nodesMap[id] = {
+          id,
+          parentId: prevId,
+          role: turn.role,
+          title: extractAutoTitle(turn.content, turn.role),
+          content: turn.content,
+          timestamp: `#${idx + 1}`,
+          position: {
+            x: 50 + effectiveCol * HORIZONTAL_GAP,
+            y: baseY + row * (VERTICAL_GAP + 30)
+          }
+        };
+        prevId = id;
+        lastId = id;
+      });
+
+      if (lastId) state.selectedNodeId = lastId;
+
+      document.getElementById("bulk-import-textarea").value = "";
+      document.getElementById("settings-modal").classList.add("hidden");
+      document.getElementById("settings-modal").classList.remove("flex");
+
+      saveGraphState();
+      renderCanvas();
+      fitView();
+      showToast(`${turns.length}個のノードに統合して配置しました`, "success");
+    }
+
+    /**
+     * ============================================================================
+     * 6. 折り返しコンパクト自動整列 & 全体フィット（5%〜300%ズーム）
+     * ============================================================================
+     */
+    function autoLayoutCompact() {
+      const roots = Object.values(nodesMap).filter(n => !n.parentId || !nodesMap[n.parentId]);
+      const MAX_COLS = 6;
+      let currentBlockY = 60;
+
+      roots.forEach(root => {
+        // このルート配下が分岐なしの長い一本道か、分岐ツリーかを判定
+        const subtreeNodes = [];
+        let hasBranching = false;
+        const queue = [root];
+        while (queue.length > 0) {
+          const curr = queue.shift();
+          subtreeNodes.push(curr);
+          const children = getChildNodes(curr.id);
+          if (children.length > 1) hasBranching = true;
+          queue.push(...children);
+        }
+
+        if (!hasBranching && subtreeNodes.length > MAX_COLS) {
+          // 長い直線会話は蛇行グリッド（6列折り返し）でコンパクト配置
+          subtreeNodes.forEach((node, idx) => {
+            const row = Math.floor(idx / MAX_COLS);
+            const col = idx % MAX_COLS;
+            const xCol = row % 2 === 0 ? col : (MAX_COLS - 1 - col);
+            node.position.x = 50 + xCol * HORIZONTAL_GAP;
+            node.position.y = currentBlockY + row * (VERTICAL_GAP + 25);
+          });
+          const totalRows = Math.ceil(subtreeNodes.length / MAX_COLS);
+          currentBlockY += totalRows * (VERTICAL_GAP + 25) + 70;
+        } else {
+          // 分岐ツリーは重なり防止の再帰ツリーレイアウト
+          let leafY = currentBlockY;
+          function layoutTree(node, depth) {
+            const children = getChildNodes(node.id);
+            node.position.x = 50 + depth * HORIZONTAL_GAP;
+            if (children.length === 0) {
+              node.position.y = leafY;
+              leafY += VERTICAL_GAP;
+              return node.position.y;
+            }
+            const ys = children.map(c => layoutTree(c, depth + 1));
+            node.position.y = (Math.min(...ys) + Math.max(...ys)) / 2;
+            return node.position.y;
+          }
+          layoutTree(root, 0);
+          currentBlockY = leafY + 60;
+        }
+      });
+
+      saveGraphState();
+      renderCanvas();
+      fitView();
+      showToast("コンパクトに自動整列しました", "success");
+    }
+
+    function fitView() {
+      const all = Object.values(nodesMap);
+      if (all.length === 0) return;
+
+      const minX = Math.min(...all.map(n => n.position.x));
+      const minY = Math.min(...all.map(n => n.position.y));
+      const maxX = Math.max(...all.map(n => n.position.x + NODE_WIDTH));
+      const maxY = Math.max(...all.map(n => n.position.y + 180));
+
+      const rect = viewportEl.getBoundingClientRect();
+      const bottomOffset = window.innerWidth < 1024 ? 132 : 20;
+      const usableH = Math.max(200, rect.height - bottomOffset);
+      const pad = 45;
+
+      const scaleX = (rect.width - pad * 2) / Math.max(1, maxX - minX);
+      const scaleY = (usableH - pad * 2) / Math.max(1, maxY - minY);
+      state.zoom = Math.max(MIN_ZOOM, Math.min(1.05, Math.min(scaleX, scaleY)));
+
+      state.pan.x = (rect.width - (maxX - minX) * state.zoom) / 2 - minX * state.zoom;
+      state.pan.y = (usableH - (maxY - minY) * state.zoom) / 2 - minY * state.zoom;
+      updateTransform();
+      saveGraphState();
+    }
+
+    function focusOnNode(nodeId, targetZoom = null) {
+      const node = nodesMap[nodeId];
+      if (!node) return;
+      if (targetZoom !== null) {
+        state.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, targetZoom));
+      } else if (state.zoom < 0.65) {
+        state.zoom = 0.85;
+      }
+      const rect = viewportEl.getBoundingClientRect();
+      const bottomOffset = window.innerWidth < 1024 ? 130 : 0;
+      state.pan.x = rect.width / 2 - (node.position.x + NODE_WIDTH / 2) * state.zoom;
+      state.pan.y = (rect.height - bottomOffset) / 2 - (node.position.y + 80) * state.zoom;
+      updateTransform();
+      saveGraphState();
+    }
+
+    /**
+     * ============================================================================
+     * 7. キャンバス描画・接続線（折り返し対応ベジェ曲線）・ミニマップ
+     * ============================================================================
+     */
+    function updateTransform() {
+      worldEl.style.transform = `translate(${state.pan.x}px, ${state.pan.y}px) scale(${state.zoom})`;
+      const gridSize = Math.max(8, 24 * state.zoom);
+      viewportEl.style.backgroundSize = `${gridSize}px ${gridSize}px`;
+      viewportEl.style.backgroundPosition = `${state.pan.x}px ${state.pan.y}px`;
+      zoomLabelEl.textContent = `${Math.round(state.zoom * 100)}%`;
+      renderMinimap();
+    }
+
+    function renderEdges(ancestorSet) {
+      edgesLayerEl.innerHTML = "";
+
+      Object.values(nodesMap).forEach(node => {
+        if (!node.parentId || !nodesMap[node.parentId]) return;
+        const parent = nodesMap[node.parentId];
+
+        const parentEl = document.getElementById(`dom-${parent.id}`);
+        const childEl = document.getElementById(`dom-${node.id}`);
+        const pH = parentEl ? parentEl.offsetHeight : 140;
+        const cH = childEl ? childEl.offsetHeight : 140;
+
+        let startX, startY, endX, endY, d;
+
+        // 親と子の相対位置に応じて接続端を自動選択（蛇行折り返し時の線交差を防止）
+        const dx = node.position.x - parent.position.x;
+        const dy = node.position.y - parent.position.y;
+
+        if (Math.abs(dx) < NODE_WIDTH * 0.6 && dy > 60) {
+          // 真下への折り返し接続（下端 -> 上端）
+          startX = parent.position.x + NODE_WIDTH / 2;
+          startY = parent.position.y + pH;
+          endX = node.position.x + NODE_WIDTH / 2;
+          endY = node.position.y;
+          const curveY = Math.max(Math.abs(endY - startY) * 0.5, 40);
+          d = `M ${startX} ${startY} C ${startX} ${startY + curveY}, ${endX} ${endY - curveY}, ${endX} ${endY}`;
+        } else if (dx < -NODE_WIDTH * 0.5) {
+          // 右から左への逆向き接続（左端 -> 右端）
+          startX = parent.position.x;
+          startY = parent.position.y + pH / 2;
+          endX = node.position.x + NODE_WIDTH;
+          endY = node.position.y + cH / 2;
+          const curveX = Math.max(Math.abs(endX - startX) * 0.45, 50);
+          d = `M ${startX} ${startY} C ${startX - curveX} ${startY}, ${endX + curveX} ${endY}, ${endX} ${endY}`;
+        } else {
+          // 標準の左から右への接続（右端 -> 左端）
+          startX = parent.position.x + NODE_WIDTH;
+          startY = parent.position.y + pH / 2;
+          endX = node.position.x;
+          endY = node.position.y + cH / 2;
+          const curveX = Math.max(Math.abs(endX - startX) * 0.5, 50);
+          d = `M ${startX} ${startY} C ${startX + curveX} ${startY}, ${endX - curveX} ${endY}, ${endX} ${endY}`;
+        }
+
+        const isActive = ancestorSet.has(parent.id) && ancestorSet.has(node.id);
+
+        if (isActive) {
+          const glow = document.createElementNS("http://www.w3.org/2000/svg", "path");
+          glow.setAttribute("d", d);
+          glow.setAttribute("fill", "none");
+          glow.setAttribute("stroke", "rgba(34, 211, 238, 0.28)");
+          glow.setAttribute("stroke-width", "9");
+          glow.setAttribute("stroke-linecap", "round");
+          edgesLayerEl.appendChild(glow);
+        }
+
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", d);
+        path.setAttribute("fill", "none");
+        path.setAttribute("stroke", isActive ? "#22d3ee" : "#334155");
+        path.setAttribute("stroke-width", isActive ? "2.8" : "2");
+        if (isActive) path.classList.add("edge-active");
+        edgesLayerEl.appendChild(path);
+      });
+    }
+
+    function renderCanvas() {
+      const allNodes = Object.values(nodesMap);
+      nodeCountBadgeEl.textContent = `${allNodes.length}件`;
+
+      const ancestryChain = getAncestryChain(state.selectedNodeId);
+      const ancestorSet = new Set(ancestryChain.map(n => n.id));
+      const searchMatchSet = new Set(state.searchMatches);
+
+      nodesLayerEl.innerHTML = "";
+
+      allNodes.forEach(node => {
+        const isSelected = node.id === state.selectedNodeId;
+        const isAncestor = ancestorSet.has(node.id);
+        const isSearchHit = searchMatchSet.has(node.id);
+        const isUser = node.role === "user";
+        const childrenCount = getChildNodes(node.id).length;
+
+        const card = document.createElement("div");
+        card.id = `dom-${node.id}`;
+        card.style.left = `${node.position.x}px`;
+        card.style.top = `${node.position.y}px`;
+        card.style.width = `${NODE_WIDTH}px`;
+
+        let stateClasses = "border-slate-700/85 node-default";
+        if (isSelected) {
+          stateClasses = "border-cyan-400 node-selected ring-2 ring-cyan-400/30";
+        } else if (isAncestor) {
+          stateClasses = "border-emerald-400/75 node-ancestor";
+        } else if (allNodes.length > 4 && !isSearchHit) {
+          stateClasses += " node-dimmed";
+        }
+        if (isSearchHit) {
+          stateClasses += " node-search-hit";
+        }
+
+        const headerBg = isUser
+          ? "bg-sky-950/85 border-b border-sky-800/50"
+          : "bg-indigo-950/85 border-b border-indigo-800/50";
+
+        const titleText = node.title || extractAutoTitle(node.content, node.role);
+
+        card.className = `node-card absolute rounded-2xl bg-slate-900/95 backdrop-blur-md border flex flex-col ${stateClasses}`;
+
+        card.innerHTML = `
+          <!-- ヘッダー（役割＋要約タイトル） -->
+          <div class="px-3 py-2 rounded-t-2xl ${headerBg}">
+            <div class="flex items-center justify-between gap-1.5 mb-0.5">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full ${isUser ? "bg-sky-400" : "bg-cyan-400"}"></span>
+                <span class="text-[10px] font-bold ${isUser ? "text-sky-300" : "text-cyan-300"}">
+                  ${isUser ? "あなた" : "AI"}
+                </span>
+                ${node.parentId === null ? '<span class="text-[9px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300">起点</span>' : ""}
+              </div>
+              <div class="flex items-center gap-1">
+                ${childrenCount > 1 ? `<span class="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-500/25 text-amber-300 font-bold">${childrenCount}分岐</span>` : ""}
+                <span class="text-[9px] text-slate-400 font-mono">${escapeHtml(node.timestamp || "")}</span>
+              </div>
+            </div>
+            <div class="text-xs font-bold text-slate-100 truncate" title="${escapeHtml(titleText)}">
+              ${escapeHtml(titleText)}
+            </div>
+          </div>
+
+          <!-- 本文プレビュー（選択中は内部スクロール優先・移動ロック） -->
+          <div class="node-body-scroll p-3 text-xs leading-relaxed text-slate-200 max-h-[140px] overflow-y-auto custom-scroll whitespace-pre-wrap break-words">
+            ${node.isLoading
+              ? `<div class="flex items-center gap-2 text-cyan-300 py-2">
+                   <svg class="w-4 h-4 animate-spin shrink-0" fill="none" viewBox="0 0 24 24">
+                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                   </svg>
+                   <span>AIが文脈を読み取って回答中...</span>
+                 </div>`
+              : escapeHtml(node.content)
+            }
+          </div>
+
+          <!-- フッター操作ボタン -->
+          <div class="px-2.5 py-1.5 border-t border-slate-800/90 flex items-center justify-between gap-1.5 bg-slate-950/40 rounded-b-2xl">
+            <button type="button" class="btn-open-detail px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-cyan-300 text-[11px] font-semibold border border-slate-700/80 transition flex items-center gap-1">
+              <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+              </svg>
+              <span>拡大・編集</span>
+            </button>
+            <button type="button" class="btn-branch-here px-2.5 py-1 rounded-lg bg-indigo-600/85 hover:bg-indigo-500 active:bg-indigo-400 text-white text-[11px] font-bold transition">
+              + 分岐
+            </button>
+          </div>
+        `;
+
+        // 選択中ノードの本文エリア上でのスクロール時はカード・キャンバス移動を完全ロック
+        const bodyScrollEl = card.querySelector(".node-body-scroll");
+        bodyScrollEl.addEventListener("touchstart", (e) => {
+          if (node.id === state.selectedNodeId) {
+            e.stopPropagation();
+          }
+        }, { passive: true });
+        bodyScrollEl.addEventListener("touchmove", (e) => {
+          if (node.id === state.selectedNodeId) {
+            e.stopPropagation();
+          }
+        }, { passive: true });
+        bodyScrollEl.addEventListener("mousedown", (e) => {
+          if (node.id === state.selectedNodeId) {
+            e.stopPropagation();
+          }
+        });
+        bodyScrollEl.addEventListener("wheel", (e) => {
+          if (node.id === state.selectedNodeId) {
+            e.stopPropagation();
+          }
+        }, { passive: true });
+
+        // カードドラッグ開始（マウス）
+        card.addEventListener("mousedown", (e) => {
+          if (e.button !== 0 || e.target.closest("button")) return;
+          e.stopPropagation();
+          state.draggingNodeId = node.id;
+          state.hasDraggedNode = false;
+          state.dragOffset = {
+            x: (e.clientX - state.pan.x) / state.zoom - node.position.x,
+            y: (e.clientY - state.pan.y) / state.zoom - node.position.y
+          };
+        });
+
+        // カードドラッグ開始（1本指タッチ）
+        card.addEventListener("touchstart", (e) => {
+          if (e.touches.length !== 1 || e.target.closest("button")) return;
+          e.stopPropagation();
+          const t = e.touches[0];
+          state.draggingNodeId = node.id;
+          state.hasDraggedNode = false;
+          state.dragOffset = {
+            x: (t.clientX - state.pan.x) / state.zoom - node.position.x,
+            y: (t.clientY - state.pan.y) / state.zoom - node.position.y
+          };
+        }, { passive: true });
+
+        // タップ・ダブルタップ・ボタン処理
+        card.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (state.hasDraggedNode) return;
+
+          if (e.target.closest(".btn-open-detail")) {
+            selectNode(node.id);
+            openDetailModal(node.id, false);
+            return;
+          }
+
+          if (e.target.closest(".btn-branch-here")) {
+            selectNode(node.id);
+            replyInputEl.focus();
+            return;
+          }
+
+          // ダブルタップ/ダブルクリック判定で拡大固定画面を開く
+          const now = Date.now();
+          if (state.lastTapNodeId === node.id && (now - state.lastTapTime) < 340) {
+            state.lastTapTime = 0;
+            openDetailModal(node.id, false);
+            return;
+          }
+          state.lastTapTime = now;
+          state.lastTapNodeId = node.id;
+
+          selectNode(node.id);
+        });
+
+        nodesLayerEl.appendChild(card);
+      });
+
+      requestAnimationFrame(() => {
+        renderEdges(ancestorSet);
+        renderMinimap();
+      });
+
+      renderAncestryPanel(ancestryChain);
+    }
+
+    function renderAncestryPanel(ancestryChain) {
+      const selected = nodesMap[state.selectedNodeId];
+      if (!selected) return;
+
+      const title = selected.title || extractAutoTitle(selected.content, selected.role);
+      selectedNodeMetaEl.textContent = `選択中（${ancestryChain.length}手目）: ${title}`;
+
+      ancestryListEl.innerHTML = "";
+      ancestryChain.forEach((node, idx) => {
+        const isLast = idx === ancestryChain.length - 1;
+        const isUser = node.role === "user";
+
+        const row = document.createElement("div");
+        row.className = `p-3 rounded-2xl border transition cursor-pointer ${
+          isLast
+            ? "bg-cyan-950/35 border-cyan-500/60"
+            : "bg-slate-950/70 border-slate-800 hover:border-slate-700"
+        }`;
+
+        row.innerHTML = `
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-bold ${isUser ? "text-sky-400" : "text-cyan-400"}">
+              #${idx + 1} ${isUser ? "あなた" : "AI"} - ${escapeHtml(node.title || "")}
+            </span>
+            <button type="button" class="btn-history-expand text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 hover:text-white">
+              拡大
+            </button>
+          </div>
+          <p class="text-xs text-slate-200 leading-relaxed line-clamp-4 whitespace-pre-wrap selectable-text">${escapeHtml(node.content)}</p>
+        `;
+
+        row.addEventListener("click", (e) => {
+          if (e.target.closest(".btn-history-expand")) {
+            openDetailModal(node.id, false);
+            return;
+          }
+          selectNode(node.id);
+          focusOnNode(node.id);
+        });
+
+        ancestryListEl.appendChild(row);
+      });
+
+      ancestryListEl.scrollTop = ancestryListEl.scrollHeight;
+    }
+
+    /**
+     * ============================================================================
+     * 8. ミニマップ描画 & タップ・ドラッグ移動
+     * ============================================================================
+     */
+    function renderMinimap() {
+      if (!state.isMinimapVisible) return;
+      const rect = minimapBoxEl.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      minimapCanvasEl.width = rect.width * dpr;
+      minimapCanvasEl.height = rect.height * dpr;
+      minimapCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      minimapCtx.clearRect(0, 0, rect.width, rect.height);
+
+      const all = Object.values(nodesMap);
+      if (all.length === 0) return;
+
+      const vpRect = viewportEl.getBoundingClientRect();
+      const vpWorldLeft = -state.pan.x / state.zoom;
+      const vpWorldTop = -state.pan.y / state.zoom;
+      const vpWorldW = vpRect.width / state.zoom;
+      const vpWorldH = vpRect.height / state.zoom;
+
+      const minX = Math.min(...all.map(n => n.position.x), vpWorldLeft) - 100;
+      const minY = Math.min(...all.map(n => n.position.y), vpWorldTop) - 100;
+      const maxX = Math.max(...all.map(n => n.position.x + NODE_WIDTH), vpWorldLeft + vpWorldW) + 100;
+      const maxY = Math.max(...all.map(n => n.position.y + 160), vpWorldTop + vpWorldH) + 100;
+
+      const worldW = Math.max(1, maxX - minX);
+      const worldH = Math.max(1, maxY - minY);
+      const scale = Math.min((rect.width - 12) / worldW, (rect.height - 12) / worldH);
+      const offsetX = (rect.width - worldW * scale) / 2;
+      const offsetY = (rect.height - worldH * scale) / 2;
+
+      minimapTransform = { scale, minX, minY, offsetX, offsetY };
+
+      const ancestorSet = new Set(getAncestryChain(state.selectedNodeId).map(n => n.id));
+
+      // 接続線
+      minimapCtx.lineWidth = 1;
+      all.forEach(n => {
+        if (!n.parentId || !nodesMap[n.parentId]) return;
+        const p = nodesMap[n.parentId];
+        minimapCtx.strokeStyle = (ancestorSet.has(p.id) && ancestorSet.has(n.id)) ? "#22d3ee" : "#334155";
+        minimapCtx.beginPath();
+        minimapCtx.moveTo(offsetX + (p.position.x + NODE_WIDTH / 2 - minX) * scale, offsetY + (p.position.y + 70 - minY) * scale);
+        minimapCtx.lineTo(offsetX + (n.position.x + NODE_WIDTH / 2 - minX) * scale, offsetY + (n.position.y + 70 - minY) * scale);
+        minimapCtx.stroke();
+      });
+
+      // ノード矩形
+      all.forEach(n => {
+        const nx = offsetX + (n.position.x - minX) * scale;
+        const ny = offsetY + (n.position.y - minY) * scale;
+        const nw = Math.max(4, NODE_WIDTH * scale);
+        const nh = Math.max(3, 130 * scale);
+
+        if (n.id === state.selectedNodeId) {
+          minimapCtx.fillStyle = "#22d3ee";
+        } else if (ancestorSet.has(n.id)) {
+          minimapCtx.fillStyle = "#34d399";
+        } else {
+          minimapCtx.fillStyle = n.role === "user" ? "#38bdf8" : "#818cf8";
+        }
+        minimapCtx.fillRect(nx, ny, nw, nh);
+      });
+
+      // 現在の表示領域枠
+      const vx = offsetX + (vpWorldLeft - minX) * scale;
+      const vy = offsetY + (vpWorldTop - minY) * scale;
+      const vw = vpWorldW * scale;
+      const vh = vpWorldH * scale;
+
+      minimapCtx.strokeStyle = "rgba(248, 250, 252, 0.85)";
+      minimapCtx.lineWidth = 1.2;
+      minimapCtx.strokeRect(vx, vy, vw, vh);
+      minimapCtx.fillStyle = "rgba(248, 250, 252, 0.08)";
+      minimapCtx.fillRect(vx, vy, vw, vh);
+    }
+
+    function moveViewportFromMinimap(clientX, clientY) {
+      const rect = minimapBoxEl.getBoundingClientRect();
+      const mx = clientX - rect.left;
+      const my = clientY - rect.top;
+      const { scale, minX, minY, offsetX, offsetY } = minimapTransform;
+      if (!scale) return;
+
+      const targetWorldX = (mx - offsetX) / scale + minX;
+      const targetWorldY = (my - offsetY) / scale + minY;
+
+      const vpRect = viewportEl.getBoundingClientRect();
+      state.pan.x = vpRect.width / 2 - targetWorldX * state.zoom;
+      state.pan.y = vpRect.height / 2 - targetWorldY * state.zoom;
+      updateTransform();
+    }
+
+    let isMinimapDragging = false;
+    minimapBoxEl.addEventListener("mousedown", (e) => {
+      e.stopPropagation();
+      isMinimapDragging = true;
+      moveViewportFromMinimap(e.clientX, e.clientY);
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (isMinimapDragging) moveViewportFromMinimap(e.clientX, e.clientY);
+    });
+    window.addEventListener("mouseup", () => {
+      if (isMinimapDragging) {
+        isMinimapDragging = false;
+        saveGraphState();
+      }
+    });
+    minimapBoxEl.addEventListener("touchstart", (e) => {
+      e.stopPropagation();
+      if (e.touches.length === 1) {
+        isMinimapDragging = true;
+        moveViewportFromMinimap(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    }, { passive: true });
+    minimapBoxEl.addEventListener("touchmove", (e) => {
+      e.stopPropagation();
+      if (isMinimapDragging && e.touches.length === 1) {
+        moveViewportFromMinimap(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    }, { passive: true });
+    minimapBoxEl.addEventListener("touchend", (e) => {
+      e.stopPropagation();
+      isMinimapDragging = false;
+      saveGraphState();
+    });
+
+    document.getElementById("btn-toggle-minimap").addEventListener("click", () => {
+      state.isMinimapVisible = !state.isMinimapVisible;
+      if (state.isMinimapVisible) {
+        minimapBoxEl.classList.remove("hidden");
+        document.getElementById("btn-toggle-minimap").textContent = "ミニマップ隠す";
+        renderMinimap();
+      } else {
+        minimapBoxEl.classList.add("hidden");
+        document.getElementById("btn-toggle-minimap").textContent = "ミニマップ表示";
+      }
+    });
+
+    /**
+     * ============================================================================
+     * 9. キーワード検索＆ジャンプ機能
+     * ============================================================================
+     */
+    const searchInputEl = document.getElementById("search-input");
+    const searchCounterEl = document.getElementById("search-counter");
+    const btnSearchPrev = document.getElementById("btn-search-prev");
+    const btnSearchNext = document.getElementById("btn-search-next");
+    const btnSearchClear = document.getElementById("btn-search-clear");
+
+    function runSearch(query) {
+      state.searchQuery = query.trim().toLowerCase();
+      if (!state.searchQuery) {
+        state.searchMatches = [];
+        state.searchIndex = -1;
+        searchCounterEl.classList.add("hidden");
+        btnSearchPrev.classList.add("hidden");
+        btnSearchNext.classList.add("hidden");
+        btnSearchClear.classList.add("hidden");
+        renderCanvas();
+        return;
+      }
+
+      btnSearchClear.classList.remove("hidden");
+      const matches = Object.values(nodesMap)
+        .filter(n =>
+          (n.title && n.title.toLowerCase().includes(state.searchQuery)) ||
+          (n.content && n.content.toLowerCase().includes(state.searchQuery))
+        )
+        .map(n => n.id);
+
+      state.searchMatches = matches;
+      searchCounterEl.classList.remove("hidden");
+
+      if (matches.length > 0) {
+        state.searchIndex = 0;
+        btnSearchPrev.classList.remove("hidden");
+        btnSearchNext.classList.remove("hidden");
+        jumpToSearchMatch(0);
+      } else {
+        state.searchIndex = -1;
+        searchCounterEl.textContent = "0/0";
+        btnSearchPrev.classList.add("hidden");
+        btnSearchNext.classList.add("hidden");
+        renderCanvas();
+      }
+    }
+
+    function jumpToSearchMatch(index) {
+      if (state.searchMatches.length === 0) return;
+      const total = state.searchMatches.length;
+      state.searchIndex = (index + total) % total;
+      searchCounterEl.textContent = `${state.searchIndex + 1}/${total}`;
+      const targetId = state.searchMatches[state.searchIndex];
+      state.selectedNodeId = targetId;
+      saveGraphState();
+      renderCanvas();
+      focusOnNode(targetId);
+    }
+
+    searchInputEl.addEventListener("input", (e) => runSearch(e.target.value));
+    searchInputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        jumpToSearchMatch(state.searchIndex + (e.shiftKey ? -1 : 1));
+      }
+    });
+    btnSearchNext.addEventListener("click", () => jumpToSearchMatch(state.searchIndex + 1));
+    btnSearchPrev.addEventListener("click", () => jumpToSearchMatch(state.searchIndex - 1));
+    btnSearchClear.addEventListener("click", () => {
+      searchInputEl.value = "";
+      runSearch("");
+    });
+
+    /**
+     * ============================================================================
+     * 10. 拡大・固定閲覧＆編集・削除モーダル（キャンバス完全ロック）
+     * ============================================================================
+     */
+    const detailModalEl = document.getElementById("node-detail-modal");
+    const detailRoleBadgeEl = document.getElementById("detail-role-badge");
+    const detailStepLabelEl = document.getElementById("detail-step-label");
+    const detailViewPaneEl = document.getElementById("detail-view-pane");
+    const detailEditPaneEl = document.getElementById("detail-edit-pane");
+    const detailViewTitleEl = document.getElementById("detail-view-title");
+    const detailViewBodyEl = document.getElementById("detail-view-body");
+    const detailEditTitleEl = document.getElementById("detail-edit-title");
+    const detailEditBodyEl = document.getElementById("detail-edit-body");
+    const btnDetailModeToggle = document.getElementById("btn-detail-mode-toggle");
+    const btnDetailSave = document.getElementById("btn-detail-save");
+
+    function openDetailModal(nodeId, startInEditMode = false) {
+      const node = nodesMap[nodeId];
+      if (!node) return;
+      state.detailNodeId = nodeId;
+      state.isDetailEditMode = startInEditMode;
+
+      const isUser = node.role === "user";
+      const chain = getAncestryChain(nodeId);
+      detailRoleBadgeEl.textContent = isUser ? "あなた" : "AIアシスタント";
+      detailRoleBadgeEl.className = `text-[11px] font-bold px-2 py-0.5 rounded-lg shrink-0 ${
+        isUser ? "bg-sky-500/20 text-sky-300" : "bg-cyan-500/20 text-cyan-300"
+      }`;
+      detailStepLabelEl.textContent = `ルートから ${chain.length} 手目 (${node.timestamp || ""})`;
+
+      const titleVal = node.title || extractAutoTitle(node.content, node.role);
+      detailViewTitleEl.textContent = titleVal;
+      detailViewBodyEl.textContent = node.content;
+      detailEditTitleEl.value = titleVal;
+      detailEditBodyEl.value = node.content;
+
+      syncDetailModeUI();
+      detailModalEl.classList.remove("hidden");
+      detailModalEl.classList.add("flex");
+    }
+
+    function syncDetailModeUI() {
+      if (state.isDetailEditMode) {
+        detailViewPaneEl.classList.add("hidden");
+        detailEditPaneEl.classList.remove("hidden");
+        btnDetailModeToggle.textContent = "閲覧に戻る";
+        btnDetailSave.classList.remove("hidden");
+      } else {
+        detailViewPaneEl.classList.remove("hidden");
+        detailEditPaneEl.classList.add("hidden");
+        btnDetailModeToggle.textContent = "編集モード";
+        btnDetailSave.classList.add("hidden");
+      }
+    }
+
+    function closeDetailModal() {
+      detailModalEl.classList.add("hidden");
+      detailModalEl.classList.remove("flex");
+      state.detailNodeId = null;
+      state.isDetailEditMode = false;
+    }
+
+    document.getElementById("btn-close-detail").addEventListener("click", closeDetailModal);
+    btnDetailModeToggle.addEventListener("click", () => {
+      state.isDetailEditMode = !state.isDetailEditMode;
+      syncDetailModeUI();
+      if (state.isDetailEditMode) detailEditBodyEl.focus();
+    });
+
+    btnDetailSave.addEventListener("click", () => {
+      const node = nodesMap[state.detailNodeId];
+      if (!node) return;
+      const newContent = detailEditBodyEl.value.trim();
+      if (!newContent) {
+        showToast("本文が空のため保存できません", "error");
+        return;
+      }
+      const newTitle = detailEditTitleEl.value.trim() || extractAutoTitle(newContent, node.role);
+      node.title = newTitle;
+      node.content = newContent;
+
+      detailViewTitleEl.textContent = newTitle;
+      detailViewBodyEl.textContent = newContent;
+      state.isDetailEditMode = false;
+      syncDetailModeUI();
+
+      saveGraphState();
+      renderCanvas();
+      showToast("ノードの変更を保存しました", "success");
+    });
+
+    document.getElementById("btn-detail-copy").addEventListener("click", () => {
+      const node = nodesMap[state.detailNodeId];
+      if (!node) return;
+      const ta = document.createElement("textarea");
+      ta.value = node.content;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        showToast("本文をクリップボードにコピーしました", "success");
+      } catch (e) {
+        showToast("コピーに失敗しました", "error");
+      }
+      document.body.removeChild(ta);
+    });
+
+    document.getElementById("btn-detail-branch").addEventListener("click", () => {
+      const targetId = state.detailNodeId;
+      closeDetailModal();
+      if (targetId) {
+        selectNode(targetId);
+        replyInputEl.focus();
+      }
+    });
+
+    // 削除1：このノードのみ削除し、子ノードを親へ繋ぎ直す
+    document.getElementById("btn-delete-single").addEventListener("click", () => {
+      const targetId = state.detailNodeId;
+      const target = nodesMap[targetId];
+      if (!target) return;
+
+      const allKeys = Object.keys(nodesMap);
+      if (allKeys.length <= 1) {
+        showToast("最後の1ノードは削除できません", "error");
+        return;
+      }
+
+      const children = getChildNodes(targetId);
+      if (!target.parentId && children.length > 1) {
+        showToast("複数の分岐を持つルートノードは単体削除できません", "error");
+        return;
+      }
+
+      // 子ノードの親を、削除対象ノードの親に付け替える
+      children.forEach(c => {
+        c.parentId = target.parentId;
+      });
+
+      const nextSelected = target.parentId || (children[0] ? children[0].id : allKeys.find(k => k !== targetId));
+      delete nodesMap[targetId];
+
+      state.selectedNodeId = nextSelected;
+      closeDetailModal();
+      saveGraphState();
+      renderCanvas();
+      showToast("ノードを削除して前後の線を繋ぎ直しました", "info");
+    });
+
+    // 削除2：このノードと配下の枝をすべて削除
+    document.getElementById("btn-delete-subtree").addEventListener("click", () => {
+      const targetId = state.detailNodeId;
+      const target = nodesMap[targetId];
+      if (!target) return;
+
+      const toDelete = new Set([targetId]);
+      let added = true;
+      while (added) {
+        added = false;
+        Object.values(nodesMap).forEach(n => {
+          if (n.parentId && toDelete.has(n.parentId) && !toDelete.has(n.id)) {
+            toDelete.add(n.id);
+            added = true;
+          }
+        });
+      }
+
+      if (toDelete.size >= Object.keys(nodesMap).length) {
+        showToast("すべてのノードを削除することはできません", "error");
+        return;
+      }
+
+      const fallbackId = target.parentId;
+      toDelete.forEach(id => delete nodesMap[id]);
+
+      state.selectedNodeId = (fallbackId && nodesMap[fallbackId])
+        ? fallbackId
+        : Object.keys(nodesMap)[0];
+
+      closeDetailModal();
+      saveGraphState();
+      renderCanvas();
+      showToast(`${toDelete.size}個のノード（枝ごと）を削除しました`, "info");
+    });
+
+    /**
+     * ============================================================================
+     * 11. ノード選択・新規枝生成・パン＆ピンチズーム操作
+     * ============================================================================
+     */
+    function selectNode(nodeId) {
+      if (!nodesMap[nodeId]) return;
+      state.selectedNodeId = nodeId;
+      saveGraphState();
+      renderCanvas();
+    }
+
+    async function createBranchReply(userText, overrideParentId = undefined) {
+      if (state.isGenerating) return;
+      const trimmed = userText.trim();
+      if (!trimmed) return;
+
+      const parentId = overrideParentId !== undefined ? overrideParentId : state.selectedNodeId;
+      const parentNode = parentId ? nodesMap[parentId] : null;
+
+      let newX = 50;
+      let newY = 120;
+
+      if (parentNode) {
+        const siblings = getChildNodes(parentNode.id);
+        newX = parentNode.position.x + HORIZONTAL_GAP;
+        if (siblings.length === 0) {
+          newY = parentNode.position.y;
+        } else {
+          const maxSiblingY = Math.max(...siblings.map(s => s.position.y));
+          newY = maxSiblingY + VERTICAL_GAP;
+        }
+      } else {
+        const all = Object.values(nodesMap);
+        if (all.length > 0) {
+          newY = Math.max(...all.map(n => n.position.y)) + VERTICAL_GAP + 40;
+        }
+      }
+
+      const userNodeId = generateNodeId();
+      nodesMap[userNodeId] = {
+        id: userNodeId,
+        parentId: parentId,
+        role: "user",
+        title: extractAutoTitle(trimmed, "user"),
+        content: trimmed,
+        timestamp: getCurrentTimeStr(),
+        position: { x: newX, y: newY }
+      };
+
+      const aiNodeId = generateNodeId();
+      nodesMap[aiNodeId] = {
+        id: aiNodeId,
+        parentId: userNodeId,
+        role: "assistant",
+        title: "AI応答生成中…",
+        content: "",
+        isLoading: true,
+        timestamp: getCurrentTimeStr(),
+        position: { x: newX + HORIZONTAL_GAP, y: newY }
+      };
+
+      state.selectedNodeId = aiNodeId;
+      state.isGenerating = true;
+      btnSendEl.disabled = true;
+      replyInputEl.value = "";
+      replyInputEl.style.height = "auto";
+
+      saveGraphState();
+      renderCanvas();
+      focusOnNode(aiNodeId);
+
+      const chain = getAncestryChain(userNodeId);
+      const aiReply = await generateAIResponse(chain);
+
+      nodesMap[aiNodeId].content = aiReply;
+      nodesMap[aiNodeId].title = extractAutoTitle(aiReply, "assistant");
+      nodesMap[aiNodeId].isLoading = false;
+      nodesMap[aiNodeId].timestamp = getCurrentTimeStr();
+
+      state.isGenerating = false;
+      btnSendEl.disabled = false;
+      saveGraphState();
+      renderCanvas();
+    }
+
+    // タッチパン・2本指ピンチズーム（5%〜300%）
+    function getTouchDistance(t1, t2) {
+      return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+    }
+    function getTouchMidpoint(t1, t2) {
+      return { x: (t1.clientX + t2.clientX) / 2, y: (t1.clientY + t2.clientY) / 2 };
+    }
+
+    viewportEl.addEventListener("touchstart", (e) => {
+      if (e.touches.length === 1) {
+        state.isPinching = false;
+        state.isPanning = true;
+        state.panStart = {
+          x: e.touches[0].clientX - state.pan.x,
+          y: e.touches[0].clientY - state.pan.y
+        };
+      } else if (e.touches.length === 2) {
+        state.isPanning = false;
+        state.draggingNodeId = null;
+        state.isPinching = true;
+        state.initialPinchDist = getTouchDistance(e.touches[0], e.touches[1]);
+        state.initialPinchZoom = state.zoom;
+        const rect = viewportEl.getBoundingClientRect();
+        const mid = getTouchMidpoint(e.touches[0], e.touches[1]);
+        state.pinchCenter = { x: mid.x - rect.left, y: mid.y - rect.top };
+      }
+    }, { passive: true });
+
+    window.addEventListener("touchmove", (e) => {
+      if (state.isPinching && e.touches.length === 2) {
+        const dist = getTouchDistance(e.touches[0], e.touches[1]);
+        if (state.initialPinchDist > 0) {
+          const newZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, state.initialPinchZoom * (dist / state.initialPinchDist)));
+          state.pan.x = state.pinchCenter.x - (state.pinchCenter.x - state.pan.x) * (newZoom / state.zoom);
+          state.pan.y = state.pinchCenter.y - (state.pinchCenter.y - state.pan.y) * (newZoom / state.zoom);
+          state.zoom = newZoom;
+          updateTransform();
+        }
+        return;
+      }
+
+      if (e.touches.length !== 1) return;
+      const t = e.touches[0];
+
+      if (state.draggingNodeId) {
+        state.hasDraggedNode = true;
+        const node = nodesMap[state.draggingNodeId];
+        if (node) {
+          node.position.x = Math.round((t.clientX - state.pan.x) / state.zoom - state.dragOffset.x);
+          node.position.y = Math.round((t.clientY - state.pan.y) / state.zoom - state.dragOffset.y);
+          const el = document.getElementById(`dom-${node.id}`);
+          if (el) {
+            el.style.left = `${node.position.x}px`;
+            el.style.top = `${node.position.y}px`;
+          }
+          renderEdges(new Set(getAncestryChain(state.selectedNodeId).map(n => n.id)));
+          renderMinimap();
+        }
+        return;
+      }
+
+      if (state.isPanning) {
+        state.pan.x = t.clientX - state.panStart.x;
+        state.pan.y = t.clientY - state.panStart.y;
+        updateTransform();
+      }
+    }, { passive: true });
+
+    window.addEventListener("touchend", () => {
+      if ((state.draggingNodeId && state.hasDraggedNode) || state.isPanning || state.isPinching) {
+        saveGraphState();
+      }
+      state.isPanning = false;
+      state.isPinching = false;
+      setTimeout(() => {
+        state.draggingNodeId = null;
+        state.hasDraggedNode = false;
+      }, 20);
+    });
+
+    // マウスドラッグ・ホイールズーム
+    viewportEl.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      state.isPanning = true;
+      state.panStart = { x: e.clientX - state.pan.x, y: e.clientY - state.pan.y };
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (state.draggingNodeId) {
+        state.hasDraggedNode = true;
+        const node = nodesMap[state.draggingNodeId];
+        if (node) {
+          node.position.x = Math.round((e.clientX - state.pan.x) / state.zoom - state.dragOffset.x);
+          node.position.y = Math.round((e.clientY - state.pan.y) / state.zoom - state.dragOffset.y);
+          const el = document.getElementById(`dom-${node.id}`);
+          if (el) {
+            el.style.left = `${node.position.x}px`;
+            el.style.top = `${node.position.y}px`;
+          }
+          renderEdges(new Set(getAncestryChain(state.selectedNodeId).map(n => n.id)));
+          renderMinimap();
+        }
+        return;
+      }
+      if (state.isPanning) {
+        state.pan.x = e.clientX - state.panStart.x;
+        state.pan.y = e.clientY - state.panStart.y;
+        updateTransform();
+      }
+    });
+
+    window.addEventListener("mouseup", () => {
+      if ((state.draggingNodeId && state.hasDraggedNode) || state.isPanning) {
+        saveGraphState();
+      }
+      state.isPanning = false;
+      setTimeout(() => {
+        state.draggingNodeId = null;
+        state.hasDraggedNode = false;
+      }, 20);
+    });
+
+    viewportEl.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const rect = viewportEl.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const factor = e.deltaY < 0 ? 1.12 : 0.88;
+      const newZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, state.zoom * factor));
+      state.pan.x = mx - (mx - state.pan.x) * (newZoom / state.zoom);
+      state.pan.y = my - (my - state.pan.y) * (newZoom / state.zoom);
+      state.zoom = newZoom;
+      updateTransform();
+      saveGraphState();
+    }, { passive: false });
+
+    function zoomByCenter(factor) {
+      const rect = viewportEl.getBoundingClientRect();
+      const cx = rect.width / 2;
+      const cy = rect.height / 2;
+      const newZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, state.zoom * factor));
+      state.pan.x = cx - (cx - state.pan.x) * (newZoom / state.zoom);
+      state.pan.y = cy - (cy - state.pan.y) * (newZoom / state.zoom);
+      state.zoom = newZoom;
+      updateTransform();
+      saveGraphState();
+    }
+
+    document.getElementById("btn-zoom-in").addEventListener("click", () => zoomByCenter(1.25));
+    document.getElementById("btn-zoom-out").addEventListener("click", () => zoomByCenter(0.8));
+    document.getElementById("btn-fit-view").addEventListener("click", fitView);
+    document.getElementById("btn-auto-layout").addEventListener("click", autoLayoutCompact);
+
+    /**
+     * ============================================================================
+     * 12. ボトムシート・設定モーダル・新規話題モーダル
+     * ============================================================================
+     */
+    function toggleBottomSheet(forceExpand) {
+      if (window.innerWidth >= 1024) return;
+      state.isSheetExpanded = forceExpand !== undefined ? forceExpand : !state.isSheetExpanded;
+      if (state.isSheetExpanded) {
+        chatSheetEl.style.height = "68dvh";
+        ancestryListEl.classList.remove("hidden");
+        btnToggleSheetEl.textContent = "マップを見る ▼";
+        ancestryListEl.scrollTop = ancestryListEl.scrollHeight;
+      } else {
+        chatSheetEl.style.height = "122px";
+        ancestryListEl.classList.add("hidden");
+        btnToggleSheetEl.textContent = "履歴を開く ▲";
+      }
+    }
+
+    document.getElementById("sheet-toggle-header").addEventListener("click", () => toggleBottomSheet());
+
+    replyInputEl.addEventListener("input", () => {
+      replyInputEl.style.height = "auto";
+      replyInputEl.style.height = Math.min(replyInputEl.scrollHeight, 112) + "px";
+    });
+
+    replyFormEl.addEventListener("submit", (e) => {
+      e.preventDefault();
+      createBranchReply(replyInputEl.value);
+    });
+
+    replyInputEl.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        createBranchReply(replyInputEl.value);
+      }
+    });
+
+    // 設定・取込モーダル
+    const settingsModal = document.getElementById("settings-modal");
+    const inputApiKey = document.getElementById("input-api-key");
+    const selectModelPreset = document.getElementById("select-model-preset");
+    const inputModelName = document.getElementById("input-model-name");
+    const inputSystemPrompt = document.getElementById("input-system-prompt");
+
+    selectModelPreset.addEventListener("change", () => {
+      if (selectModelPreset.value !== "custom") {
+        inputModelName.value = selectModelPreset.value;
+      } else {
+        inputModelName.focus();
+      }
+    });
+
+    function openSettingsModal() {
+      inputApiKey.value = apiSettings.apiKey || "";
+      const currentModel = apiSettings.modelId || DEFAULT_MODEL;
+      inputModelName.value = currentModel;
+      inputSystemPrompt.value = apiSettings.systemPrompt || DEFAULT_SYSTEM_PROMPT;
+
+      const presets = Array.from(selectModelPreset.options).map(o => o.value);
+      selectModelPreset.value = presets.includes(currentModel) ? currentModel : "custom";
+
+      settingsModal.classList.remove("hidden");
+      settingsModal.classList.add("flex");
+    }
+
+    document.getElementById("btn-open-settings").addEventListener("click", openSettingsModal);
+    document.getElementById("btn-banner-settings").addEventListener("click", openSettingsModal);
+    document.getElementById("btn-close-settings").addEventListener("click", () => {
+      settingsModal.classList.add("hidden");
+      settingsModal.classList.remove("flex");
+    });
+
+    document.getElementById("btn-save-api").addEventListener("click", () => {
+      apiSettings.apiKey = inputApiKey.value.trim();
+      apiSettings.modelId = inputModelName.value.trim() || DEFAULT_MODEL;
+      apiSettings.systemPrompt = inputSystemPrompt.value.trim() || DEFAULT_SYSTEM_PROMPT;
+      saveApiSettings();
+      settingsModal.classList.add("hidden");
+      settingsModal.classList.remove("flex");
+      showToast(`API設定を保存しました (${apiSettings.modelId})`, "success");
+    });
+
+    document.getElementById("btn-bulk-auto-split").addEventListener("click", () => executeBulkImport("split"));
+    document.getElementById("btn-bulk-single-root").addEventListener("click", () => executeBulkImport("single"));
+
+    // JSONエクスポート・インポート・リセット
+    document.getElementById("btn-export-json").addEventListener("click", () => {
+      const dataStr = JSON.stringify({
+        exportedAt: new Date().toISOString(),
+        selectedNodeId: state.selectedNodeId,
+        nodes: nodesMap
+      }, null, 2);
+      const blob = new Blob([dataStr], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `conversation_map_v3_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("JSONファイルをダウンロードしました", "success");
+    });
+
+    document.getElementById("input-import-json").addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (parsed && parsed.nodes && typeof parsed.nodes === "object") {
+            nodesMap = parsed.nodes;
+            Object.values(nodesMap).forEach(n => {
+              if (!n.title) n.title = extractAutoTitle(n.content, n.role);
+            });
+            state.selectedNodeId = parsed.selectedNodeId && nodesMap[parsed.selectedNodeId]
+              ? parsed.selectedNodeId
+              : Object.keys(nodesMap)[0];
+            saveGraphState();
+            renderCanvas();
+            fitView();
+            settingsModal.classList.add("hidden");
+            settingsModal.classList.remove("flex");
+            showToast("JSONデータを復元しました", "success");
+          } else {
+            showToast("無効なJSON形式です", "error");
+          }
+        } catch (err) {
+          showToast("JSONの読み込みに失敗しました", "error");
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = "";
+    });
+
+    document.getElementById("btn-reset-map").addEventListener("click", () => {
+      nodesMap = getInitialSeedNodes();
+      state.selectedNodeId = "n_start_2";
+      saveGraphState();
+      renderCanvas();
+      fitView();
+      settingsModal.classList.add("hidden");
+      settingsModal.classList.remove("flex");
+      showToast("サンプルマップに初期化しました", "info");
+    });
+
+    // 新規話題（起点ノード）モーダル
+    const newRootModal = document.getElementById("new-root-modal");
+    const newRootInput = document.getElementById("new-root-input");
+
+    document.getElementById("btn-new-root").addEventListener("click", () => {
+      newRootModal.classList.remove("hidden");
+      newRootModal.classList.add("flex");
+      newRootInput.focus();
+    });
+
+    function closeRootModal() {
+      newRootModal.classList.add("hidden");
+      newRootModal.classList.remove("flex");
+      newRootInput.value = "";
+    }
+
+    document.getElementById("btn-close-root-modal").addEventListener("click", closeRootModal);
+    document.getElementById("btn-cancel-root").addEventListener("click", closeRootModal);
+    document.getElementById("new-root-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = newRootInput.value.trim();
+      if (!val) return;
+      closeRootModal();
+      createBranchReply(val, null);
+    });
+
+    /**
+     * ============================================================================
+     * 13. 初期化起動
+     * ============================================================================
+     */
+    window.addEventListener("resize", () => {
+      if (window.innerWidth >= 1024) {
+        chatSheetEl.style.height = "";
+        ancestryListEl.classList.remove("hidden");
+      } else if (!state.isSheetExpanded) {
+        chatSheetEl.style.height = "122px";
+        ancestryListEl.classList.add("hidden");
+      }
+      renderEdges(new Set(getAncestryChain(state.selectedNodeId).map(n => n.id)));
+      renderMinimap();
+    });
+
+    loadAllFromStorage();
+    renderCanvas();
+    updateTransform();
+  </script>
+</body>
+</html>
