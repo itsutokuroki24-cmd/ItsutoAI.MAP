@@ -2,11 +2,11 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#090f1d" />
-  <title>Gemini回答整理マップ - 構造化・分岐キャンバス</title>
+  <title>Gemini回答整理マップ v6 - プレーンテキスト自動分割・即編集・完全ローカル</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
@@ -19,202 +19,224 @@
     #canvas-viewport {
       background-color: #090f1d;
       background-image: radial-gradient(#1e293b 1.35px, transparent 1.35px);
-      background-size: 24px 24px;
+      background-size: 28px 28px;
       touch-action: none;
     }
-    .custom-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
     .custom-scroll::-webkit-scrollbar-track { background: transparent; }
     .custom-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
 
-    .node-card { transition: box-shadow 0.18s ease, opacity 0.18s ease, border-color 0.18s ease; }
+    .node-card {
+      transition: box-shadow 0.16s ease, opacity 0.16s ease, border-color 0.16s ease;
+      touch-action: none;
+    }
+    .node-card.is-dragging {
+      transition: none !important;
+      box-shadow: 0 24px 48px -6px rgba(34, 211, 238, 0.65) !important;
+      z-index: 40 !important;
+    }
     .node-selected {
-      box-shadow: 0 0 0 2.5px #22d3ee, 0 14px 32px -4px rgba(34, 211, 238, 0.48);
+      box-shadow: 0 0 0 3px #22d3ee, 0 18px 40px -6px rgba(34, 211, 238, 0.45);
       z-index: 20 !important;
     }
     .node-ancestor {
-      box-shadow: 0 0 0 1.5px rgba(52, 211, 153, 0.8), 0 8px 20px -4px rgba(15, 23, 42, 0.85);
+      box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.85), 0 12px 26px -4px rgba(15, 23, 42, 0.85);
       z-index: 15 !important;
     }
     .node-search-hit {
-      box-shadow: 0 0 0 2.5px #f59e0b, 0 0 24px rgba(245, 158, 11, 0.55) !important;
+      box-shadow: 0 0 0 3px #f59e0b, 0 0 28px rgba(245, 158, 11, 0.55) !important;
       z-index: 18 !important;
     }
-    .node-dimmed { opacity: 0.55; }
-    .node-default { box-shadow: 0 8px 20px -4px rgba(2, 6, 23, 0.78); }
+    .node-dimmed { opacity: 0.68; }
+    .node-default { box-shadow: 0 10px 24px -4px rgba(2, 6, 23, 0.82); }
 
     @keyframes dashFlow { to { stroke-dashoffset: -24; } }
     .edge-active { stroke-dasharray: 6 6; animation: dashFlow 1.1s linear infinite; }
 
-    .selectable-text { user-select: text; }
+    .selectable-text { user-select: text; -webkit-user-select: text; }
+
+    #app-shell {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
   </style>
 </head>
-<body class="flex flex-col h-[100dvh] w-screen overflow-hidden">
+<body>
+  <div id="app-shell">
 
-  <!-- トップヘッダーバー -->
-  <header class="bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-2.5 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 z-30 shrink-0">
-    <div class="flex items-center gap-2 min-w-0">
-      <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-cyan-500 to-emerald-600 flex items-center justify-center shadow-md shadow-cyan-500/20 shrink-0">
-        <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7" />
+    <!-- トップヘッダーバー -->
+    <header class="bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-2.5 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-1.5 z-30 shrink-0">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-gradient-to-br from-cyan-500 to-emerald-600 flex items-center justify-center shadow-md shadow-cyan-500/20 shrink-0">
+          <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <h1 class="font-bold text-xs sm:text-sm text-slate-100 truncate">Gemini回答整理マップ</h1>
+            <span id="node-count-badge" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 border border-slate-700 font-mono shrink-0">0件</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-950/90 text-emerald-300 border border-emerald-700/60 font-semibold shrink-0">完全ローカル</span>
+          </div>
+          <p class="text-[10px] text-slate-400 truncate hidden sm:block">外部通信ゼロ・見出し自動分岐・ワンタップ即編集</p>
+        </div>
+      </div>
+
+      <!-- 検索バー -->
+      <div id="search-bar-box" class="hidden sm:flex order-3 sm:order-2 w-full sm:w-auto flex-1 max-w-md items-center gap-1 bg-slate-950/90 border border-slate-700/90 rounded-xl px-2.5 py-1">
+        <svg class="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
         </svg>
-      </div>
-      <div class="min-w-0">
-        <div class="flex items-center gap-1.5">
-          <h1 class="font-bold text-xs sm:text-sm text-slate-100 truncate">Gemini回答整理マップ</h1>
-          <span id="node-count-badge" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 border border-slate-700 font-mono shrink-0">0件</span>
-        </div>
-        <p class="text-[10px] text-emerald-400 truncate">API制限ゼロ・完全ローカル整理モード</p>
-      </div>
-    </div>
-
-    <!-- 検索バー -->
-    <div class="order-3 sm:order-2 w-full sm:w-auto flex-1 max-w-md flex items-center gap-1 bg-slate-950/90 border border-slate-700/90 rounded-xl px-2.5 py-1">
-      <svg class="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
-      </svg>
-      <input type="text" id="search-input" placeholder="キーワード検索（一致ノードへ移動）..." class="w-full bg-transparent text-xs text-slate-100 placeholder-slate-500 outline-none selectable-text" />
-      <span id="search-counter" class="text-[10px] font-mono text-amber-300 shrink-0 hidden">0/0</span>
-      <button type="button" id="btn-search-prev" class="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white hidden">◀</button>
-      <button type="button" id="btn-search-next" class="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white hidden">▶</button>
-      <button type="button" id="btn-search-clear" class="p-1 rounded hover:bg-slate-800 text-slate-500 hover:text-slate-200 hidden">✕</button>
-    </div>
-
-    <!-- 操作ボタン群 -->
-    <div class="order-2 sm:order-3 flex items-center gap-1.5 shrink-0">
-      <button id="btn-new-root" title="新しいテーマ（起点ノード）を作成" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 text-xs font-medium border border-slate-700 transition flex items-center gap-1">
-        <span class="text-emerald-400 font-bold">+</span>
-        <span class="hidden md:inline">新規テーマ</span>
-      </button>
-
-      <button id="btn-auto-layout" title="ツリー自動整列" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 text-xs font-medium border border-slate-700 transition flex items-center gap-1">
-        <span class="text-sky-400">⫿</span>
-        <span class="hidden md:inline">自動整列</span>
-      </button>
-
-      <button id="btn-open-backup" title="JSON保存・復元・全消去" class="px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-semibold shadow-md shadow-indigo-600/25 transition">
-        保存・管理
-      </button>
-    </div>
-  </header>
-
-  <!-- メインワークスペース -->
-  <div class="flex-1 flex flex-col lg:flex-row relative overflow-hidden">
-
-    <!-- 無限2Dキャンバス領域 -->
-    <main id="canvas-viewport" class="flex-1 relative overflow-hidden cursor-grab active:cursor-grabbing">
-      <div id="canvas-world" class="absolute top-0 left-0 origin-top-left will-change-transform">
-        <svg id="edges-layer" class="overflow-visible pointer-events-none absolute top-0 left-0" width="1" height="1"></svg>
-        <div id="nodes-layer" class="relative"></div>
+        <input type="text" id="search-input" placeholder="キーワード検索..." class="w-full bg-transparent text-xs text-slate-100 placeholder-slate-500 outline-none selectable-text" />
+        <span id="search-counter" class="text-[10px] font-mono text-amber-300 shrink-0 hidden">0/0</span>
+        <button type="button" id="btn-search-prev" class="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white hidden">◀</button>
+        <button type="button" id="btn-search-next" class="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white hidden">▶</button>
+        <button type="button" id="btn-search-clear" class="p-1 rounded hover:bg-slate-800 text-slate-500 hover:text-slate-200 hidden">✕</button>
       </div>
 
-      <!-- トースト通知 -->
-      <div id="toast-msg" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-emerald-600 text-white text-xs font-bold shadow-xl transition-opacity"></div>
-
-      <!-- 左下：リアルタイムミニマップ -->
-      <div id="minimap-wrapper" class="absolute bottom-[138px] lg:bottom-4 left-3 z-20 flex flex-col items-start gap-1.5">
-        <div id="minimap-box" class="w-36 h-24 sm:w-44 sm:h-28 bg-slate-950/90 backdrop-blur-md border border-slate-700/90 rounded-xl shadow-2xl overflow-hidden relative cursor-crosshair">
-          <canvas id="minimap-canvas" class="w-full h-full block"></canvas>
-          <span class="absolute top-1 left-1.5 text-[9px] font-mono text-slate-500 pointer-events-none">MINIMAP</span>
-        </div>
-        <button id="btn-toggle-minimap" class="px-2 py-0.5 rounded-lg bg-slate-900/90 border border-slate-700/80 text-[10px] text-slate-300 hover:text-white shadow">
-          ミニマップ隠す
+      <!-- 操作ボタン群 -->
+      <div class="order-2 sm:order-3 flex items-center gap-1 sm:gap-1.5 shrink-0">
+        <button type="button" id="btn-toggle-mobile-search" title="検索" class="sm:hidden p-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs border border-slate-700">🔍</button>
+        <button type="button" id="btn-new-root" title="新しいテーマ（起点ノード）を作成" class="px-2 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 text-xs font-medium border border-slate-700 transition flex items-center gap-1">
+          <span class="text-emerald-400 font-bold">+</span>
+          <span class="hidden md:inline">新規テーマ</span>
+        </button>
+        <button type="button" id="btn-auto-layout" title="ツリー自動整列" class="px-2 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 text-xs font-medium border border-slate-700 transition flex items-center gap-1">
+          <span class="text-sky-400">⫿</span>
+          <span class="hidden md:inline">自動整列</span>
+        </button>
+        <button type="button" id="btn-open-backup" title="JSON保存・復元・全消去" class="px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-semibold shadow-md shadow-indigo-600/25 transition">
+          保存・管理
         </button>
       </div>
+    </header>
 
-      <!-- 右下：広域ズームコントロール -->
-      <div class="absolute bottom-[138px] lg:bottom-4 right-3 z-20 flex items-center gap-1 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 p-1 rounded-xl shadow-xl">
-        <button id="btn-zoom-out" class="w-8 h-8 rounded-lg hover:bg-slate-800 flex items-center justify-center text-slate-200 font-bold">−</button>
-        <span id="zoom-level-label" class="text-[11px] font-mono text-cyan-300 w-11 text-center font-semibold">100%</span>
-        <button id="btn-zoom-in" class="w-8 h-8 rounded-lg hover:bg-slate-800 flex items-center justify-center text-slate-200 font-bold">＋</button>
-        <div class="w-px h-5 bg-slate-700 mx-0.5"></div>
-        <button id="btn-fit-view" class="px-2.5 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-100 transition">全体</button>
-      </div>
-    </main>
+    <!-- メインワークスペース -->
+    <div class="flex-1 flex flex-col lg:flex-row relative overflow-hidden min-h-0">
 
-    <!-- 右サイドバー / スマホ下部ドロワー：貼り付け＆文脈管理 -->
-    <aside id="chat-sheet" class="fixed lg:static inset-x-0 bottom-0 lg:inset-auto lg:w-[440px] bg-slate-900/95 backdrop-blur-xl border-t lg:border-t-0 lg:border-l border-slate-700/90 rounded-t-3xl lg:rounded-none flex flex-col z-30 transition-all duration-300 ease-out shadow-[0_-10px_35px_rgba(0,0,0,0.65)] lg:shadow-none h-[130px] lg:h-full">
-      
-      <!-- ヘッダーバー -->
-      <div id="sheet-toggle-header" class="px-4 pt-2 pb-2 border-b border-slate-800/90 flex items-center justify-between cursor-pointer lg:cursor-default shrink-0">
-        <div class="flex items-center gap-2 min-w-0">
-          <div class="w-8 h-1 rounded-full bg-slate-600 lg:hidden mr-1 shrink-0"></div>
-          <span class="w-2 h-2 rounded-full bg-cyan-400 shrink-0"></span>
-          <span id="selected-node-meta" class="text-xs font-bold text-slate-200 truncate">選択中の枝（文脈パス）</span>
+      <!-- 無限2Dキャンバス領域（ミニマップ削除済み） -->
+      <main id="canvas-viewport" class="flex-1 relative overflow-hidden cursor-grab active:cursor-grabbing min-h-0">
+        <div id="canvas-world" class="absolute top-0 left-0 origin-top-left will-change-transform">
+          <svg id="edges-layer" class="overflow-visible pointer-events-none absolute top-0 left-0" width="1" height="1"></svg>
+          <div id="nodes-layer" class="relative"></div>
         </div>
-        <div class="flex items-center gap-1.5 shrink-0">
-          <button type="button" id="btn-copy-branch-context" title="この枝の履歴をまとめてコピー（公式Geminiへの続き質問用）" class="px-2.5 py-1 rounded-lg bg-cyan-950 hover:bg-cyan-900 text-cyan-300 text-[11px] font-bold border border-cyan-700/70 transition">
-            📋 枝の文脈コピー
-          </button>
-          <button type="button" id="btn-toggle-sheet" class="lg:hidden px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 text-[11px] font-semibold border border-slate-700">
-            履歴 ▲
-          </button>
+
+        <!-- トースト通知 -->
+        <div id="toast-msg" class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-emerald-600 text-white text-xs font-bold shadow-xl transition-opacity max-w-[92vw] text-center"></div>
+
+        <!-- 右下：広域ズームコントロール -->
+        <div class="absolute bottom-3 right-3 z-20 flex items-center gap-1 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 p-1 rounded-xl shadow-xl">
+          <button type="button" id="btn-zoom-out" class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg hover:bg-slate-800 flex items-center justify-center text-slate-200 font-bold">−</button>
+          <span id="zoom-level-label" class="text-[11px] font-mono text-cyan-300 w-10 text-center font-semibold">100%</span>
+          <button type="button" id="btn-zoom-in" class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg hover:bg-slate-800 flex items-center justify-center text-slate-200 font-bold">＋</button>
+          <div class="w-px h-4 bg-slate-700 mx-0.5"></div>
+          <button type="button" id="btn-fit-view" class="px-2 h-7 sm:h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-100 transition">全体</button>
         </div>
-      </div>
+      </main>
 
-      <!-- 遡り会話履歴リスト -->
-      <div id="ancestry-list" class="flex-1 overflow-y-auto p-3.5 space-y-2.5 custom-scroll hidden lg:block"></div>
-
-      <!-- 貼り付け・ノード追加フォーム -->
-      <div class="p-2.5 sm:p-3.5 bg-slate-950/85 border-t border-slate-800/80 shrink-0 space-y-2">
-        <div class="flex items-center justify-between gap-2 text-[11px]">
-          <div class="flex items-center gap-1 bg-slate-900 p-0.5 rounded-xl border border-slate-800">
-            <button type="button" id="role-btn-ai" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold transition">Gemini回答</button>
-            <button type="button" id="role-btn-user" class="px-2.5 py-1 rounded-lg text-slate-400 hover:text-white font-bold transition">自分の質問・メモ</button>
+      <!-- 下部パネル（PCでは右サイドバー） -->
+      <aside id="chat-sheet" class="w-full lg:w-[460px] bg-slate-900/98 backdrop-blur-xl border-t lg:border-t-0 lg:border-l border-slate-700/90 flex flex-col z-30 shrink-0 lg:h-full">
+        
+        <!-- ヘッダーバー -->
+        <div id="sheet-toggle-header" class="px-3.5 py-2 border-b border-slate-800/90 flex items-center justify-between gap-2 shrink-0">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-2 h-2 rounded-full bg-cyan-400 shrink-0"></span>
+            <span id="selected-node-meta" class="text-xs font-bold text-slate-200 truncate">選択中の枝（文脈パス）</span>
           </div>
-          <label class="flex items-center gap-1.5 text-slate-300 cursor-pointer select-none">
-            <input type="checkbox" id="chk-auto-split" checked class="rounded accent-cyan-500 w-3.5 h-3.5" />
-            <span>見出し(###等)で自動分岐</span>
-          </label>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" id="btn-continue-in-gemini" title="この枝までの会話をまとめてコピーし、公式Geminiで続きを質問する" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 active:scale-95 text-white text-xs font-bold shadow-md transition flex items-center gap-1">
+              <span>✨ Geminiで続き</span>
+            </button>
+            <button type="button" id="btn-toggle-sheet" class="lg:hidden px-2.5 py-1.5 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold border border-slate-700">
+              履歴 ▲
+            </button>
+          </div>
         </div>
 
-        <form id="add-node-form" class="flex items-end gap-2">
-          <textarea
-            id="paste-input"
-            rows="2"
-            placeholder="公式Geminiの回答をここに貼り付け（見出しごとに自動分割してマップ化できます）..."
-            class="flex-1 rounded-2xl bg-slate-900 border border-slate-700 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 text-xs sm:text-sm text-slate-100 placeholder-slate-500 px-3 py-2 resize-none outline-none transition max-h-32 custom-scroll selectable-text"
-          ></textarea>
-          <button
-            type="submit"
-            class="h-11 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold shadow-lg shadow-indigo-600/30 transition shrink-0"
-          >
-            マップ追加
-          </button>
-        </form>
-      </div>
-    </aside>
+        <!-- 遡り会話履歴リスト -->
+        <div id="ancestry-list" class="overflow-y-auto p-3 space-y-2 custom-scroll hidden lg:block lg:flex-1 max-h-[38dvh] lg:max-h-none"></div>
+
+        <!-- 貼り付け・画像ファイル添付フォーム -->
+        <div class="p-2.5 sm:p-3.5 bg-slate-950 border-t border-slate-800/80 shrink-0 space-y-2 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+          <div class="flex items-center justify-between gap-2 text-[11px] flex-wrap">
+            <div class="flex items-center gap-1 bg-slate-900 p-0.5 rounded-xl border border-slate-800">
+              <button type="button" id="role-btn-ai" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold transition">Gemini回答</button>
+              <button type="button" id="role-btn-user" class="px-2.5 py-1 rounded-lg text-slate-400 hover:text-white font-bold transition">質問・メモ</button>
+            </div>
+            <div class="flex items-center gap-3">
+              <label class="flex items-center gap-1.5 text-slate-300 cursor-pointer select-none">
+                <input type="checkbox" id="chk-auto-split" checked class="rounded accent-cyan-500 w-3.5 h-3.5" />
+                <span>見出しで自動分岐</span>
+              </label>
+              <label title="画像やPDF・テキストファイルを添付してローカル保存" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-bold cursor-pointer transition flex items-center gap-1">
+                <span>📎 画像/ファイル</span>
+                <input type="file" id="input-attach-file" multiple accept="image/*,.pdf,.txt,.md,.csv,.json,.doc,.docx,.xlsx" class="hidden" />
+              </label>
+            </div>
+          </div>
+
+          <!-- 添付ファイルプレビューバー -->
+          <div id="pending-attachments-bar" class="hidden flex flex-wrap gap-1.5 bg-slate-900/90 border border-slate-800 rounded-xl p-2"></div>
+
+          <form id="add-node-form" class="flex items-end gap-2">
+            <textarea
+              id="paste-input"
+              rows="2"
+              placeholder="Geminiの回答や会話全体を貼り付け（番号見出し・太字なし見出しも自動分割）..."
+              class="flex-1 rounded-2xl bg-slate-900 border border-slate-700 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 text-base sm:text-sm text-slate-100 placeholder-slate-500 px-3 py-2 resize-none outline-none transition max-h-28 custom-scroll selectable-text"
+            ></textarea>
+            <button
+              type="submit"
+              id="btn-submit-paste"
+              class="h-11 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 disabled:opacity-50 text-white text-xs font-bold shadow-lg shadow-indigo-600/30 transition shrink-0"
+            >
+              追加
+            </button>
+          </form>
+        </div>
+      </aside>
+    </div>
   </div>
 
-  <!-- モーダル1：拡大閲覧＆編集・手動子ノード分岐モーダル -->
+  <!-- モーダル1：拡大表示＆即編集一体型モーダル（閉じた瞬間に自動保存） -->
   <div id="node-detail-modal" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md hidden items-center justify-center p-2.5 sm:p-5">
-    <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-2xl max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-3xl max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden">
       <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2 bg-slate-900/95 shrink-0">
         <div class="flex items-center gap-2 min-w-0">
           <span id="detail-role-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-lg shrink-0">Gemini</span>
           <span id="detail-step-label" class="text-xs text-slate-400 font-mono truncate">#1</span>
+          <span class="text-[11px] text-cyan-400 font-semibold truncate">（このまま直接編集できます）</span>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
           <button type="button" id="btn-detail-copy" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700">コピー</button>
-          <button type="button" id="btn-detail-mode-toggle" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">編集</button>
-          <button type="button" id="btn-close-detail" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white ml-1">✕</button>
+          <button type="button" id="btn-close-detail" class="px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 text-xs font-bold">完了・閉じる</button>
         </div>
       </div>
 
-      <!-- 閲覧領域 -->
-      <div id="detail-view-pane" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3 custom-scroll selectable-text">
-        <h2 id="detail-view-title" class="text-base sm:text-lg font-bold text-cyan-300 border-b border-slate-800 pb-2"></h2>
-        <div id="detail-view-body" class="text-sm sm:text-[15px] leading-relaxed text-slate-100 whitespace-pre-wrap break-words"></div>
-      </div>
-
-      <!-- 編集領域 -->
-      <div id="detail-edit-pane" class="hidden flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 custom-scroll">
+      <!-- 閲覧・即編集一体領域 -->
+      <div class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 custom-scroll">
         <div>
-          <label class="block text-[11px] font-bold text-slate-400 mb-1">カード見出し</label>
-          <input type="text" id="detail-edit-title" class="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-cyan-500 text-sm font-bold text-cyan-200 px-3.5 py-2.5 outline-none selectable-text" />
+          <label class="block text-[11px] font-bold text-slate-400 mb-1">カード見出し（タップしてそのまま編集）</label>
+          <input type="text" id="detail-edit-title" class="w-full rounded-xl bg-slate-950/90 border border-slate-700/90 focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 text-base sm:text-lg font-bold text-cyan-300 px-3.5 py-2.5 outline-none transition selectable-text" />
         </div>
         <div>
-          <label class="block text-[11px] font-bold text-slate-400 mb-1">本文</label>
-          <textarea id="detail-edit-body" rows="12" class="w-full rounded-2xl bg-slate-950 border border-slate-700 focus:border-cyan-500 text-sm leading-relaxed text-slate-100 p-3.5 outline-none resize-y custom-scroll selectable-text"></textarea>
+          <label class="block text-[11px] font-bold text-slate-400 mb-1">本文（タップしてそのまま編集・長文スクロール閲覧）</label>
+          <textarea id="detail-edit-body" rows="13" class="w-full rounded-2xl bg-slate-950/90 border border-slate-700/90 focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 text-base sm:text-[15px] leading-relaxed text-slate-100 p-3.5 outline-none resize-y transition custom-scroll selectable-text"></textarea>
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label class="text-[11px] font-bold text-slate-400">添付画像・ファイル（端末内保存）</label>
+            <label class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 text-xs font-bold cursor-pointer">
+              + 画像/ファイル追加
+              <input type="file" id="detail-add-file-input" multiple accept="image/*,.pdf,.txt,.md,.csv,.json,.doc,.docx,.xlsx" class="hidden" />
+            </label>
+          </div>
+          <div id="detail-attachments-list" class="space-y-2.5"></div>
         </div>
       </div>
 
@@ -224,27 +246,71 @@
           <button type="button" id="btn-delete-single" class="px-2.5 py-1.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 text-rose-300 border border-rose-800/60 text-[11px] font-semibold">単体削除</button>
           <button type="button" id="btn-delete-subtree" class="px-2.5 py-1.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 text-rose-300 border border-rose-800/60 text-[11px] font-semibold">枝ごと削除</button>
         </div>
-        <div class="flex items-center gap-2 ml-auto">
-          <button type="button" id="btn-detail-split-now" class="px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold shadow">見出しで子ノード分割</button>
-          <button type="button" id="btn-detail-branch" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow">+ ここから分岐</button>
-          <button type="button" id="btn-detail-save" class="hidden px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 text-xs font-bold shadow">保存</button>
+        <div class="flex items-center gap-2 ml-auto flex-wrap justify-end">
+          <button type="button" id="btn-detail-split-now" class="px-2.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold shadow">見出し分割</button>
+          <button type="button" id="btn-detail-branch" class="px-2.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow">+ マップ分岐</button>
+          <button type="button" id="btn-detail-gemini-handoff" class="px-3 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white text-xs font-bold shadow">✨ Geminiで続き</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- モーダル2：バックアップ・JSON管理モーダル -->
+  <!-- モーダル2：スムーズなGemini続き質問・文脈まとめモーダル -->
+  <div id="handoff-modal" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md hidden items-center justify-center p-3 sm:p-5">
+    <div class="bg-slate-900 border border-cyan-500/50 rounded-3xl w-full max-w-xl p-5 space-y-4 shadow-2xl max-h-[90dvh] flex flex-col">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3 shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="text-lg">✨</span>
+          <div>
+            <h2 class="text-sm font-bold text-slate-100">会話をまとめてGeminiで続きを質問</h2>
+            <p class="text-[11px] text-cyan-300" id="handoff-path-summary">選択中の枝までの文脈を自動整理済み</p>
+          </div>
+        </div>
+        <button type="button" id="btn-close-handoff" class="p-1.5 rounded-xl bg-slate-800 text-slate-400 hover:text-white">✕</button>
+      </div>
+
+      <div class="overflow-y-auto space-y-3 custom-scroll flex-1 pr-1">
+        <div class="bg-slate-950/90 border border-slate-700 rounded-2xl p-3 space-y-1.5">
+          <label class="block text-xs font-bold text-cyan-300">次にGeminiへ聞きたいこと（任意・空欄でもOK）</label>
+          <textarea id="handoff-next-question" rows="2" placeholder="例：この比較を踏まえて一番おすすめの運用手順を教えてください..." class="w-full rounded-xl bg-slate-900 border border-slate-700 focus:border-cyan-500 text-base sm:text-sm text-slate-100 placeholder-slate-500 px-3 py-2 outline-none resize-none selectable-text"></textarea>
+          <p class="text-[10px] text-slate-400">※入力すると上の「引き継ぎ文脈」と合体して自動コピーされます。</p>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-1.5">
+            <button type="button" id="btn-handoff-mode-full" class="px-2.5 py-1 rounded-lg bg-cyan-600 text-slate-950 font-bold">枝の全履歴を含める</button>
+            <button type="button" id="btn-handoff-mode-single" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-bold">このカードのみ</button>
+          </div>
+          <button type="button" id="btn-re-copy-handoff" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 font-bold border border-slate-700">📋 コピー</button>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold text-slate-400 mb-1">Geminiへ貼り付けるまとめテキスト（自動コピー済）</label>
+          <textarea id="handoff-preview-text" rows="7" class="w-full rounded-xl bg-slate-950 border border-slate-800 text-xs leading-relaxed text-slate-200 p-3 outline-none custom-scroll selectable-text"></textarea>
+        </div>
+      </div>
+
+      <div class="pt-2 border-t border-slate-800 flex flex-col sm:flex-row gap-2 shrink-0">
+        <button type="button" id="btn-copy-and-open-gemini" class="flex-1 py-3 px-4 rounded-2xl bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 active:scale-95 text-white text-xs sm:text-sm font-bold text-center shadow-lg transition">
+          📋 コピーして公式Geminiを開く ↗
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- モーダル3：バックアップ・JSON管理モーダル -->
   <div id="backup-modal" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md hidden items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-md p-5 space-y-4 shadow-2xl">
       <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-        <h2 class="text-sm font-bold text-slate-100">データ保存・管理（ローカルストレージ）</h2>
+        <h2 class="text-sm font-bold text-slate-100">完全ローカル保存・バックアップ管理</h2>
         <button type="button" id="btn-close-backup" class="text-slate-400 hover:text-white">✕</button>
       </div>
-      <p class="text-xs text-slate-400 leading-relaxed">
-        データはすべてお使いのブラウザ内に自動保存されます。端末間の移動や万が一のキャッシュ消去に備え、定期的にJSONファイルとして保存してください。
-      </p>
+      <div class="bg-emerald-950/40 border border-emerald-700/40 rounded-2xl p-3 text-xs text-emerald-200 leading-relaxed">
+        🔒 <strong>プライバシー保護（完全ローカル動作）</strong><br/>
+        外部API通信やクラウド送信は一切行いません。テキスト・画像・添付ファイルはすべてお使いの端末のブラウザ内（IndexedDB / LocalStorage）にのみ保存されます。
+      </div>
       <div class="grid grid-cols-2 gap-2.5">
-        <button type="button" id="btn-export-json" class="px-3 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 text-xs font-bold">JSON書き出し</button>
+        <button type="button" id="btn-export-json" class="px-3 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 text-xs font-bold">JSON書き出し（画像含む）</button>
         <label class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold text-center cursor-pointer border border-slate-700">
           JSON読み込み
           <input type="file" id="input-import-json" accept=".json" class="hidden" />
@@ -259,148 +325,352 @@
 
 <script>
 (() => {
-  const STORAGE_KEY = 'gemini_structured_map_v1';
-  const NODE_W = 280;
-  const NODE_H = 148;
+  const STORAGE_KEY = 'gemini_structured_map_v6';
+  const DB_NAME = 'GeminiLocalMapDB';
+  const DB_STORE = 'mapState';
+
+  // 横約40文字・縦約20行がそのまま読める大型カードサイズ
+  const NODE_W = 540;
+  const NODE_H = 440;
+  const X_GAP = 620;
+  const Y_GAP = 480;
 
   let nodes = [];
   let selectedId = null;
   let activeRole = 'ai';
   let detailNodeId = null;
-  let isEditMode = false;
   let sheetExpanded = false;
-  let minimapVisible = true;
+  let pendingAttachments = [];
+  let handoffTargetId = null;
+  let handoffIncludeFullPath = true;
 
-  // ビューポート状態
-  let view = { x: 80, y: 80, scale: 0.9 };
+  // ビューポート・ジェスチャー状態
+  let view = { x: 40, y: 40, scale: 0.72 };
+  let activePointers = new Map();
   let isPanning = false;
   let panStart = { x: 0, y: 0 };
-  let dragNode = null;
-  let dragOffset = { x: 0, y: 0 };
+  let lastPinchDist = null;
+  let lastPinchCenter = null;
+
+  // ノード手動ドラッグ状態
+  let dragState = null;
   let searchHits = [];
   let searchIdx = 0;
 
-  // 初期サンプルデータ
   const DEFAULT_NODES = [
     {
       id: 'n1',
       parentId: null,
       role: 'user',
-      title: '法務・契約調査の安全運用ルール',
-      body: '公式Geminiで調べた法務・登記・税務の回答を整理し、確認すべき論点ごとに分岐させて管理するマップ。',
-      x: 60,
-      y: 220
-    },
-    {
-      id: 'n2',
-      parentId: 'n1',
-      role: 'ai',
-      title: '論点1：一次情報の裏取り',
-      body: '公式GeminiのGoogle検索グラウンディングで表示されたリンク元（e-Gov法令検索や国税庁タックスアンサー）を必ず確認する。',
-      x: 410,
-      y: 110
-    },
-    {
-      id: 'n3',
-      parentId: 'n1',
-      role: 'ai',
-      title: '論点2：分岐プロンプトの活用',
-      body: '右上の「📋 枝の文脈コピー」を押すと、ここまでの流れがコピーされる。そのまま公式Geminiに貼って深掘り質問ができる。',
-      x: 410,
-      y: 330
+      title: '使い方ガイド（プレーンテキスト自動分割・即編集）',
+      body: '1. 太字なしの見出しでも自動分割：ブラウザからそのままコピーした「1. 見出し」「2. 見出し」「短い見出し行＋長文説明」などを自動判定して枝分かれカードに分解します。\n2. 拡大と同時に即編集：カードの「拡大」を押すと、閲覧と編集が一体化した画面が開き、タップするだけですぐ書き換えられます（閉じると自動保存）。\n3. 手動移動：カードのボタン以外の場所を指やマウスで掴んで自由に移動できます。\n4. 完全ローカル保存：テキストも画像も外部へ一切送信せず、端末内だけに保存されます。',
+      attachments: [],
+      x: 40,
+      y: 120
     }
   ];
 
-  // 初期化
-  function init() {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      nodes = saved ? JSON.parse(saved) : JSON.parse(JSON.stringify(DEFAULT_NODES));
-      if (!Array.isArray(nodes) || nodes.length === 0) {
-        nodes = JSON.parse(JSON.stringify(DEFAULT_NODES));
-      }
-    } catch (e) {
-      nodes = JSON.parse(JSON.stringify(DEFAULT_NODES));
-    }
-    selectedId = nodes[nodes.length - 1].id;
-    bindEvents();
-    renderAll();
-    setTimeout(fitToScreen, 50);
+  function openDB() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) return reject(new Error('IndexedDB not supported'));
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = (e) => {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains(DB_STORE)) {
+          db.createObjectStore(DB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
   }
 
-  function save() {
+  async function loadFromStorage() {
+    try {
+      const db = await openDB();
+      for (const key of [STORAGE_KEY, 'gemini_structured_map_v5']) {
+        const data = await new Promise((resolve, reject) => {
+          const tx = db.transaction(DB_STORE, 'readonly');
+          const req = tx.objectStore(DB_STORE).get(key);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        if (Array.isArray(data) && data.length > 0) return data;
+      }
+    } catch (e) {}
+
+    try {
+      const fallback = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('gemini_structured_map_v5') || localStorage.getItem('gemini_structured_map_v3');
+      if (fallback) {
+        const parsed = JSON.parse(fallback);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch (e) {}
+
+    return JSON.parse(JSON.stringify(DEFAULT_NODES));
+  }
+
+  async function save() {
+    try {
+      const db = await openDB();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(DB_STORE, 'readwrite');
+        const req = tx.objectStore(DB_STORE).put(nodes, STORAGE_KEY);
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    } catch (e) {}
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(nodes));
-    } catch (e) {
-      showToast('保存容量の上限に近づいています。JSON書き出しを推奨します。', true);
-    }
+    } catch (e) {}
+  }
+
+  async function init() {
+    nodes = await loadFromStorage();
+    nodes.forEach(n => { if (!Array.isArray(n.attachments)) n.attachments = []; });
+    selectedId = nodes[nodes.length - 1]?.id || null;
+    setupVisualViewportFix();
+    bindEvents();
+    renderAll();
+    setTimeout(fitToScreen, 60);
+  }
+
+  function setupVisualViewportFix() {
+    const shell = document.getElementById('app-shell');
+    if (!window.visualViewport) return;
+    const syncHeight = () => {
+      shell.style.height = `${window.visualViewport.height}px`;
+      shell.style.top = `${window.visualViewport.offsetTop}px`;
+    };
+    window.visualViewport.addEventListener('resize', syncHeight);
+    window.visualViewport.addEventListener('scroll', syncHeight);
   }
 
   function showToast(msg, isWarn = false) {
     const el = document.getElementById('toast-msg');
     el.textContent = msg;
-    el.className = `fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full text-xs font-bold shadow-xl transition-opacity ${
+    el.className = `fixed top-14 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full text-xs font-bold shadow-xl transition-opacity max-w-[92vw] text-center ${
       isWarn ? 'bg-amber-600 text-white' : 'bg-emerald-600 text-white'
     }`;
     el.classList.remove('hidden');
     clearTimeout(el._timer);
-    el._timer = setTimeout(() => el.classList.add('hidden'), 2600);
+    el._timer = setTimeout(() => el.classList.add('hidden'), 3000);
   }
 
   function uid() {
     return 'n_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
   }
 
-  // 見出しや番号付きリストでMarkdownテキストを自動分割するパーサー
-  function parseMarkdownSections(rawText) {
-    const text = rawText.trim();
+  async function copyTextSafe(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (e) {}
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  function readFilesAsAttachments(fileList) {
+    const files = Array.from(fileList || []);
+    return Promise.all(files.map(file => new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        resolve({
+          id: 'att_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5),
+          name: file.name,
+          type: file.type || 'application/octet-stream',
+          size: file.size,
+          dataUrl: reader.result
+        });
+      };
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(file);
+    }))).then(res => res.filter(Boolean));
+  }
+
+  function formatBytes(bytes) {
+    if (!bytes) return '0 B';
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  function renderPendingAttachments() {
+    const bar = document.getElementById('pending-attachments-bar');
+    if (pendingAttachments.length === 0) {
+      bar.classList.add('hidden');
+      bar.innerHTML = '';
+      return;
+    }
+    bar.classList.remove('hidden');
+    bar.innerHTML = pendingAttachments.map((att, idx) => {
+      const isImg = att.type.startsWith('image/');
+      return `
+        <div class="flex items-center gap-1.5 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-slate-200 max-w-[180px]">
+          <span>${isImg ? '🖼️' : '📄'}</span>
+          <span class="truncate">${escapeHtml(att.name)}</span>
+          <button type="button" data-rm-pending="${idx}" class="text-rose-400 hover:text-rose-300 font-bold ml-1">✕</button>
+        </div>
+      `;
+    }).join('');
+
+    bar.querySelectorAll('[data-rm-pending]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const i = Number(btn.getAttribute('data-rm-pending'));
+        pendingAttachments.splice(i, 1);
+        renderPendingAttachments();
+      });
+    });
+  }
+
+  // 見出し行かどうかを判定する（ブラウザからプレーンテキストコピーした見出しにも対応）
+  function detectHeadingLine(line, nextLine) {
+    const trimmed = line.trim();
+    if (!trimmed) return null;
+
+    // 1. Markdown見出し (# / ## / ### / ####)
+    let m = trimmed.match(/^#{1,4}\s+(.+)$/);
+    if (m) return { title: m[1].replace(/\*\*/g, '').trim(), rest: '' };
+
+    // 2. 番号付き見出し（太字あり・なし両対応: "1. なぜ〜のか" / "1. **見出し**" / "1) 見出し"）
+    // ただし文末が「。」で終わる長い文章は普通の番号付き本文とみなす
+    m = trimmed.match(/^(\d+[\.\)．]|[\(（]\d+[\)）])\s*(.+)$/);
+    if (m) {
+      const bodyPart = m[2].replace(/\*\*/g, '').trim();
+      if (bodyPart.length <= 55 && !bodyPart.endsWith('。')) {
+        return { title: `${m[1]} ${bodyPart}`, rest: '' };
+      }
+    }
+
+    // 3. 箇条書き見出し（太字付き "* **見出し**" または "・見出し" で直後に説明行が続く場合）
+    m = trimmed.match(/^(?:[\*\-・•])\s*\*\*(.+?)\*\*[：:\s]*(.*)$/);
+    if (m) {
+      return { title: m[1].trim(), rest: (m[2] || '').trim() };
+    }
+
+    // 4. 記号・括弧見出し（"【見出し】" / "■ 見出し" / "◆ 見出し" / "▶ 見出し"）
+    m = trimmed.match(/^(?:【([^】]{1,45})】[：:\s]*(.*)|[■◆▶▼●]\s*(.{1,45}))$/);
+    if (m) {
+      return { title: (m[1] || m[3] || '').trim(), rest: (m[2] || '').trim() };
+    }
+
+    // 5. プレーンテキストコピーされた無印見出し行：
+    //    - 40文字以内で文末に「。」「、」がない
+    //    - 箇条書き記号（* や -）で始まらない
+    //    - 次の行に45文字以上の説明文（または箇条書き）が続いている
+    if (
+      trimmed.length >= 4 &&
+      trimmed.length <= 42 &&
+      !trimmed.endsWith('。') &&
+      !trimmed.endsWith('、') &&
+      !trimmed.endsWith('：') &&
+      !trimmed.endsWith(':') &&
+      !/^[\*\-・•]/.test(trimmed) &&
+      nextLine &&
+      nextLine.trim().length >= 35
+    ) {
+      return { title: trimmed.replace(/\*\*/g, ''), rest: '' };
+    }
+
+    return null;
+  }
+
+  // 見出し自動分岐パーサー
+  function parseStructuredSections(rawText, defaultRole) {
+    const text = rawText.replace(/\r\n/g, '\n').trim();
     if (!text) return [];
 
-    // ### 見出し、## 見出し、または「1. **見出し**」形式の行で分割
+    // 1. 「User prompt:」と「Response:」が交互にある会話ログの場合
+    if (/^(?:User prompt|You|あなた|質問)[：:]/im.test(text) && /^(?:Response|Gemini|Model|回答)[：:]/im.test(text)) {
+      const blocks = text.split(/\n(?=(?:User prompt|You|あなた|質問|Response|Gemini|Model|回答)[：:])/i);
+      const turns = [];
+      for (const blk of blocks) {
+        const trimmed = blk.trim();
+        if (!trimmed) continue;
+        const isUserTurn = /^(?:User prompt|You|あなた|質問)[：:]/i.test(trimmed);
+        const cleaned = trimmed.replace(/^(?:User prompt|You|あなた|質問|Response|Gemini|Model|回答)[：:]\s*/i, '').trim();
+        if (cleaned) {
+          turns.push({
+            role: isUserTurn ? 'user' : 'ai',
+            title: makeAutoTitle(cleaned),
+            body: cleaned
+          });
+        }
+      }
+      if (turns.length > 1) return turns;
+    }
+
+    // 2. 見出しパターンによる分割
     const lines = text.split('\n');
     const sections = [];
     let currentTitle = '';
     let currentLines = [];
 
-    const headingRegex = /^(?:#{1,4}\s+(.+)|(?:\d+\.|[\*\-])\s+\*\*(.+?)\*\*[：:]?\s*(.*))$/;
-
-    for (const line of lines) {
-      const m = line.trim().match(headingRegex);
-      if (m) {
-        if (currentTitle || currentLines.join('\n').trim()) {
-          sections.push({
-            title: currentTitle || makeAutoTitle(currentLines.join('\n')),
-            body: currentLines.join('\n').trim()
-          });
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      // 次の非空行を探す
+      let nextNonEmpty = '';
+      for (let j = i + 1; j < lines.length; j++) {
+        if (lines[j].trim()) {
+          nextNonEmpty = lines[j].trim();
+          break;
         }
-        currentTitle = (m[1] || m[2] || '').replace(/\*\*/g, '').trim();
-        currentLines = m[3] ? [m[3]] : [];
+      }
+
+      const heading = detectHeadingLine(line, nextNonEmpty);
+      if (heading) {
+        const prevBody = currentLines.join('\n').trim();
+        if (currentTitle || prevBody) {
+          // 導入文が極端に短い重複タイトル（スマホコピー時の二重プレビュー行など）の場合は統合
+          if (!currentTitle && prevBody.length < 40 && sections.length === 0 && heading.title.includes(prevBody.replace(/…$/, ''))) {
+            // 重複プレビュー行は破棄して最初の見出しから開始
+          } else {
+            sections.push({
+              role: defaultRole,
+              title: currentTitle || makeAutoTitle(prevBody),
+              body: prevBody || currentTitle
+            });
+          }
+        }
+        currentTitle = heading.title;
+        currentLines = heading.rest ? [heading.rest] : [];
       } else {
         currentLines.push(line);
       }
     }
 
-    if (currentTitle || currentLines.join('\n').trim()) {
+    const lastBody = currentLines.join('\n').trim();
+    if (currentTitle || lastBody) {
       sections.push({
-        title: currentTitle || makeAutoTitle(currentLines.join('\n')),
-        body: currentLines.join('\n').trim()
+        role: defaultRole,
+        title: currentTitle || makeAutoTitle(lastBody),
+        body: lastBody || currentTitle
       });
     }
 
-    // 分割結果が1つ以下、または空見出しばかりなら単一ノードとして返す
     const valid = sections.filter(s => s.body.length > 0 || s.title.length > 0);
     if (valid.length <= 1) {
-      return [{ title: makeAutoTitle(text), body: text }];
+      return [{ role: defaultRole, title: makeAutoTitle(text), body: text }];
     }
     return valid;
   }
 
   function makeAutoTitle(text) {
-    const clean = text.replace(/[#*`>\-]/g, '').trim().split('\n')[0] || '無題メモ';
-    return clean.length > 26 ? clean.slice(0, 26) + '…' : clean;
+    const clean = text.replace(/[#*`>\-【】■◆]/g, '').trim().split('\n')[0] || '無題メモ';
+    return clean.length > 32 ? clean.slice(0, 32) + '…' : clean;
   }
 
-  // 祖先パスの取得
   function getAncestry(nodeId) {
     const path = [];
     let curr = nodes.find(n => n.id === nodeId);
@@ -413,7 +683,6 @@
     return path;
   }
 
-  // 子孫IDセットの取得
   function getDescendantIds(rootId) {
     const set = new Set([rootId]);
     let added = true;
@@ -429,7 +698,58 @@
     return set;
   }
 
-  // コンパクト自動整列（ツリー階層レイアウト）
+  function buildHandoffPrompt() {
+    if (!handoffTargetId) return '';
+    const path = handoffIncludeFullPath ? getAncestry(handoffTargetId) : [nodes.find(n => n.id === handoffTargetId)].filter(Boolean);
+    const nextQ = document.getElementById('handoff-next-question').value.trim();
+
+    const formatted = path.map((n, i) => {
+      const label = n.role === 'ai' ? 'Geminiの回答' : '自分の質問・メモ';
+      return `【${i + 1}. ${label}：${n.title}】\n${n.body}`;
+    }).join('\n\n---\n\n');
+
+    let prompt = `以下はこれまでの調査・整理の文脈です。この内容を前提として会話の続きをお願いします。\n\n${formatted}\n\n`;
+    if (nextQ) {
+      prompt += `【続きの質問】\n${nextQ}`;
+    } else {
+      prompt += `【続きの質問】\n（ここに続けて聞きたいことを入力してください）`;
+    }
+    return prompt;
+  }
+
+  async function openHandoffModal(targetNodeId) {
+    const id = targetNodeId || selectedId;
+    if (!id) {
+      window.open('https://gemini.google.com/app', '_blank', 'noopener,noreferrer');
+      return;
+    }
+    selectNode(id);
+    handoffTargetId = id;
+    handoffIncludeFullPath = true;
+
+    const path = getAncestry(id);
+    document.getElementById('handoff-path-summary').textContent = `ルートから「${path[path.length - 1]?.title || ''}」まで全${path.length}件の文脈を統合`;
+    document.getElementById('handoff-next-question').value = '';
+    updateHandoffModeButtons();
+
+    const text = buildHandoffPrompt();
+    document.getElementById('handoff-preview-text').value = text;
+    await copyTextSafe(text);
+
+    document.getElementById('handoff-modal').classList.remove('hidden');
+    document.getElementById('handoff-modal').classList.add('flex');
+    showToast('文脈をコピーしました！そのままGeminiへ貼り付けできます');
+  }
+
+  function updateHandoffModeButtons() {
+    document.getElementById('btn-handoff-mode-full').className = handoffIncludeFullPath
+      ? 'px-2.5 py-1 rounded-lg bg-cyan-600 text-slate-950 font-bold'
+      : 'px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-bold';
+    document.getElementById('btn-handoff-mode-single').className = !handoffIncludeFullPath
+      ? 'px-2.5 py-1 rounded-lg bg-cyan-600 text-slate-950 font-bold'
+      : 'px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-bold';
+  }
+
   function autoLayout() {
     const childrenMap = new Map();
     const roots = [];
@@ -443,8 +763,6 @@
     });
 
     let currentY = 60;
-    const X_GAP = 350;
-    const Y_GAP = 185;
 
     function layoutSubtree(node, depth) {
       const kids = childrenMap.get(node.id) || [];
@@ -461,7 +779,7 @@
 
     roots.forEach(r => {
       layoutSubtree(r, 0);
-      currentY += 60;
+      currentY += 100;
     });
 
     save();
@@ -469,11 +787,11 @@
     showToast('ツリーを自動整列しました');
   }
 
-  // 全体表示フィット
   function fitToScreen() {
     if (nodes.length === 0) return;
     const vp = document.getElementById('canvas-viewport');
     const rect = vp.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     nodes.forEach(n => {
       minX = Math.min(minX, n.x);
@@ -482,9 +800,9 @@
       maxY = Math.max(maxY, n.y + NODE_H);
     });
     const pad = 60;
-    const contentW = Math.max(maxX - minX + pad * 2, 300);
-    const contentH = Math.max(maxY - minY + pad * 2, 300);
-    const scale = Math.min(Math.max(Math.min(rect.width / contentW, rect.height / contentH), 0.1), 1.2);
+    const contentW = Math.max(maxX - minX + pad * 2, 400);
+    const contentH = Math.max(maxY - minY + pad * 2, 400);
+    const scale = Math.min(Math.max(Math.min(rect.width / contentW, rect.height / contentH), 0.1), 1.0);
     view.scale = scale;
     view.x = (rect.width - (maxX - minX) * scale) / 2 - minX * scale;
     view.y = (rect.height - (maxY - minY) * scale) / 2 - minY * scale;
@@ -504,10 +822,8 @@
     const world = document.getElementById('canvas-world');
     world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
     document.getElementById('zoom-level-label').textContent = Math.round(view.scale * 100) + '%';
-    drawMinimap();
   }
 
-  // 全体描画
   function renderAll() {
     document.getElementById('node-count-badge').textContent = `${nodes.length}件`;
     const ancestry = selectedId ? getAncestry(selectedId) : [];
@@ -532,11 +848,11 @@
       const y1 = p.y + NODE_H / 2;
       const x2 = n.x;
       const y2 = n.y + NODE_H / 2;
-      const dx = Math.max(Math.abs(x2 - x1) * 0.5, 50);
+      const dx = Math.max(Math.abs(x2 - x1) * 0.5, 60);
 
       const isActivePath = ancestorIds.has(p.id) && ancestorIds.has(n.id);
       const stroke = isActivePath ? '#22d3ee' : '#334155';
-      const width = isActivePath ? 3 : 2;
+      const width = isActivePath ? 3.5 : 2.5;
       const cls = isActivePath ? 'edge-active' : '';
 
       html += `<path d="M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}" fill="none" stroke="${stroke}" stroke-width="${width}" class="${cls}" />`;
@@ -553,6 +869,8 @@
       const isAncestor = !isSelected && ancestorIds.has(n.id);
       const isHit = hitSet.has(n.id);
       const isAI = n.role === 'ai';
+      const atts = Array.isArray(n.attachments) ? n.attachments : [];
+      const firstImg = atts.find(a => a.type && a.type.startsWith('image/'));
 
       let stateClass = 'node-default';
       if (isSelected) stateClass = 'node-selected';
@@ -561,39 +879,81 @@
       else if (selectedId) stateClass = 'node-dimmed';
 
       const card = document.createElement('div');
+      card.dataset.nodeId = n.id;
       card.style.cssText = `position:absolute; left:${n.x}px; top:${n.y}px; width:${NODE_W}px; height:${NODE_H}px;`;
-      card.className = `node-card ${stateClass} rounded-2xl border ${
-        isAI ? 'bg-slate-900/95 border-emerald-500/40' : 'bg-slate-900/95 border-sky-500/45'
-      } p-3 flex flex-col justify-between cursor-pointer`;
+      card.className = `node-card ${stateClass} rounded-2xl border-2 ${
+        isAI ? 'bg-slate-900/95 border-emerald-500/45' : 'bg-slate-900/95 border-sky-500/50'
+      } p-4 flex flex-col justify-between cursor-grab active:cursor-grabbing`;
+
+      const attBadgeHtml = atts.length > 0
+        ? `<span class="text-[11px] px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold shrink-0">📎 ${atts.length}件</span>`
+        : '';
+
+      const thumbHtml = firstImg
+        ? `<div class="mt-1.5 mb-1 shrink-0 flex items-center gap-2 bg-slate-950/80 border border-slate-800 rounded-xl p-1.5">
+             <img src="${firstImg.dataUrl}" alt="" class="h-14 w-20 object-cover rounded-lg border border-slate-700 shrink-0" />
+             <span class="text-[11px] text-slate-300 truncate">${escapeHtml(firstImg.name)}${atts.length > 1 ? ` 他${atts.length - 1}件` : ''}</span>
+           </div>`
+        : '';
 
       card.innerHTML = `
-        <div class="flex items-center justify-between gap-1.5 border-b border-slate-800/90 pb-1.5 shrink-0">
-          <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${
-            isAI ? 'bg-emerald-500/20 text-emerald-300' : 'bg-sky-500/20 text-sky-300'
-          }">${isAI ? 'Gemini' : '質問・メモ'}</span>
-          <span class="text-[11px] font-bold text-slate-100 truncate flex-1">${escapeHtml(n.title || '無題')}</span>
-          <button type="button" data-open-id="${n.id}" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-cyan-600 hover:text-slate-950 text-[10px] text-cyan-300 font-bold shrink-0">拡大</button>
+        <div class="flex items-center justify-between gap-2 border-b border-slate-800 pb-2 shrink-0">
+          <div class="flex items-center gap-2 min-w-0 flex-1">
+            <span class="text-[11px] text-slate-500 font-mono shrink-0" title="ドラッグで移動">⠿</span>
+            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md shrink-0 ${
+              isAI ? 'bg-emerald-500/20 text-emerald-300' : 'bg-sky-500/20 text-sky-300'
+            }">${isAI ? 'Gemini' : '質問・メモ'}</span>
+            <span class="text-[13px] font-bold text-slate-100 truncate">${escapeHtml(n.title || '無題')}</span>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            ${attBadgeHtml}
+            <button type="button" data-open-id="${n.id}" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-cyan-600 hover:text-slate-950 text-[11px] text-cyan-300 font-bold transition">拡大・編集</button>
+          </div>
         </div>
-        <div class="text-[11px] text-slate-300 leading-relaxed line-clamp-4 overflow-hidden my-1 break-words">${escapeHtml(n.body)}</div>
-        <div class="flex items-center justify-between text-[10px] text-slate-500 pt-1 border-t border-slate-800/60 shrink-0">
-          <span>${isSelected ? '● 選択中（ここから追加）' : 'タップで選択'}</span>
-          <button type="button" data-branch-id="${n.id}" class="text-emerald-400 hover:underline font-semibold">+ 分岐</button>
+
+        <div class="flex-1 overflow-hidden my-2 flex flex-col min-h-0">
+          <div class="text-[12.5px] text-slate-200 leading-[1.45] whitespace-pre-wrap break-words overflow-hidden flex-1">${escapeHtml(n.body)}</div>
+          ${thumbHtml}
+        </div>
+
+        <div class="flex items-center justify-between gap-2 text-xs pt-2 border-t border-slate-800/80 shrink-0">
+          <button type="button" data-branch-id="${n.id}" class="px-2.5 py-1 rounded-lg bg-emerald-950/80 hover:bg-emerald-800 text-emerald-300 border border-emerald-700/50 font-bold transition">+ ここから分岐</button>
+          <button type="button" data-handoff-id="${n.id}" class="px-3 py-1 rounded-lg bg-gradient-to-r from-cyan-900 to-indigo-900 hover:from-cyan-700 hover:to-indigo-700 text-cyan-200 border border-cyan-600/60 font-bold transition">
+            ✨ Geminiで続き ↗
+          </button>
         </div>
       `;
 
-      // ノード選択＆ドラッグ移動
       card.addEventListener('pointerdown', (e) => {
         if (e.target.closest('button')) return;
+        if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+        if (activePointers.size >= 2) return;
+
         e.stopPropagation();
-        selectNode(n.id);
-        dragNode = n;
-        dragOffset.x = (e.clientX - view.x) / view.scale - n.x;
-        dragOffset.y = (e.clientY - view.y) / view.scale - n.y;
+        activePointers.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+
+        if (selectedId !== n.id) {
+          selectedId = n.id;
+          updateSelectionVisualsOnly();
+        }
+
+        dragState = {
+          pointerId: e.pointerId,
+          node: n,
+          cardEl: card,
+          startClientX: e.clientX,
+          startClientY: e.clientY,
+          startNodeX: n.x,
+          startNodeY: n.y,
+          moved: false
+        };
+        card.classList.add('is-dragging');
+        try { card.setPointerCapture(e.pointerId); } catch (err) {}
       });
 
       card.querySelector('[data-open-id]').addEventListener('click', (e) => {
         e.stopPropagation();
-        openDetailModal(n.id, false);
+        openDetailModal(n.id);
       });
 
       card.querySelector('[data-branch-id]').addEventListener('click', (e) => {
@@ -603,16 +963,40 @@
         showToast(`「${n.title}」からの分岐先として入力待機中`);
       });
 
+      card.querySelector('[data-handoff-id]').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openHandoffModal(n.id);
+      });
+
       layer.appendChild(card);
     });
+  }
+
+  function updateSelectionVisualsOnly() {
+    const ancestry = selectedId ? getAncestry(selectedId) : [];
+    const ancestorIds = new Set(ancestry.map(n => n.id));
+    const hitSet = new Set(searchHits);
+
+    document.querySelectorAll('#nodes-layer .node-card').forEach(el => {
+      const id = el.dataset.nodeId;
+      el.classList.remove('node-selected', 'node-ancestor', 'node-search-hit', 'node-dimmed', 'node-default');
+      if (id === selectedId) el.classList.add('node-selected');
+      else if (hitSet.has(id)) el.classList.add('node-search-hit');
+      else if (ancestorIds.has(id)) el.classList.add('node-ancestor');
+      else if (selectedId) el.classList.add('node-dimmed');
+      else el.classList.add('node-default');
+    });
+
+    renderEdges(ancestorIds);
+    renderAncestrySidebar(ancestry);
   }
 
   function renderAncestrySidebar(ancestry) {
     const list = document.getElementById('ancestry-list');
     const meta = document.getElementById('selected-node-meta');
     if (ancestry.length === 0) {
-      meta.textContent = 'ノード未選択（新規テーマとして追加されます）';
-      list.innerHTML = '<p class="text-xs text-slate-500 text-center py-8">ノードを選択すると、起点からの文脈パスが表示されます。</p>';
+      meta.textContent = 'ノード未選択（新規テーマ追加）';
+      list.innerHTML = '<p class="text-xs text-slate-500 text-center py-6">ノードを選択すると文脈パスが表示されます。</p>';
       return;
     }
 
@@ -622,25 +1006,26 @@
     list.innerHTML = ancestry.map((item, idx) => {
       const isAI = item.role === 'ai';
       const isLast = idx === ancestry.length - 1;
+      const attCount = Array.isArray(item.attachments) ? item.attachments.length : 0;
       return `
-        <div data-jump-id="${item.id}" class="p-3 rounded-2xl border cursor-pointer transition ${
+        <div data-jump-id="${item.id}" class="p-2.5 rounded-2xl border cursor-pointer transition ${
           isLast ? 'bg-slate-800/90 border-cyan-500/70' : 'bg-slate-950/70 border-slate-800 hover:border-slate-700'
         }">
           <div class="flex items-center justify-between gap-2 mb-1">
             <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${
               isAI ? 'bg-emerald-500/20 text-emerald-300' : 'bg-sky-500/20 text-sky-300'
-            }">#${idx + 1} ${isAI ? 'Gemini' : '質問・メモ'}</span>
+            }">#${idx + 1} ${isAI ? 'Gemini' : '質問'}</span>
             <span class="text-[11px] font-bold text-cyan-200 truncate flex-1">${escapeHtml(item.title)}</span>
+            ${attCount > 0 ? `<span class="text-[10px] text-amber-300">📎${attCount}</span>` : ''}
           </div>
-          <p class="text-xs text-slate-300 whitespace-pre-wrap line-clamp-4 leading-relaxed">${escapeHtml(item.body)}</p>
+          <p class="text-xs text-slate-300 whitespace-pre-wrap line-clamp-3 leading-relaxed">${escapeHtml(item.body)}</p>
         </div>
       `;
     }).join('');
 
     list.querySelectorAll('[data-jump-id]').forEach(el => {
       el.addEventListener('click', () => {
-        const id = el.getAttribute('data-jump-id');
-        openDetailModal(id, false);
+        openDetailModal(el.getAttribute('data-jump-id'));
       });
     });
     list.scrollTop = list.scrollHeight;
@@ -651,55 +1036,15 @@
     renderAll();
   }
 
-  // ミニマップ描画
-  function drawMinimap() {
-    if (!minimapVisible) return;
-    const canvas = document.getElementById('minimap-canvas');
-    const ctx = canvas.getContext('2d');
-    const rect = canvas.getBoundingClientRect();
-    canvas.width = rect.width * window.devicePixelRatio;
-    canvas.height = rect.height * window.devicePixelRatio;
-    ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
-    ctx.clearRect(0, 0, rect.width, rect.height);
-
-    if (nodes.length === 0) return;
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    nodes.forEach(n => {
-      minX = Math.min(minX, n.x);
-      minY = Math.min(minY, n.y);
-      maxX = Math.max(maxX, n.x + NODE_W);
-      maxY = Math.max(maxY, n.y + NODE_H);
-    });
-    const pad = 120;
-    minX -= pad; minY -= pad; maxX += pad; maxY += pad;
-    const scale = Math.min(rect.width / (maxX - minX), rect.height / (maxY - minY));
-
-    nodes.forEach(n => {
-      const mx = (n.x - minX) * scale;
-      const my = (n.y - minY) * scale;
-      const mw = Math.max(NODE_W * scale, 4);
-      const mh = Math.max(NODE_H * scale, 3);
-      ctx.fillStyle = n.id === selectedId ? '#22d3ee' : (n.role === 'ai' ? '#10b981' : '#38bdf8');
-      ctx.fillRect(mx, my, mw, mh);
-    });
-
-    // 現在表示枠
-    const vp = document.getElementById('canvas-viewport').getBoundingClientRect();
-    const vx = (-view.x / view.scale - minX) * scale;
-    const vy = (-view.y / view.scale - minY) * scale;
-    const vw = (vp.width / view.scale) * scale;
-    const vh = (vp.height / view.scale) * scale;
-    ctx.strokeStyle = 'rgba(255,255,255,0.6)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(vx, vy, vw, vh);
-  }
-
-  // 詳細・編集モーダル制御
-  function openDetailModal(id, editMode) {
+  // 拡大・即編集一体型モーダルを開く
+  function openDetailModal(id) {
     const n = nodes.find(item => item.id === id);
     if (!n) return;
     detailNodeId = id;
-    isEditMode = editMode;
+
+    const ancestry = getAncestry(id);
+    const stepNum = ancestry.findIndex(item => item.id === id) + 1;
+    document.getElementById('detail-step-label').textContent = `#${stepNum || 1}`;
 
     const badge = document.getElementById('detail-role-badge');
     badge.textContent = n.role === 'ai' ? 'Gemini' : '質問・メモ';
@@ -707,66 +1052,199 @@
       n.role === 'ai' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-sky-500/20 text-sky-300'
     }`;
 
-    document.getElementById('detail-view-title').textContent = n.title;
-    document.getElementById('detail-view-body').textContent = n.body;
     document.getElementById('detail-edit-title').value = n.title;
     document.getElementById('detail-edit-body').value = n.body;
 
-    updateModalModeUI();
+    renderDetailAttachments(n);
     document.getElementById('node-detail-modal').classList.remove('hidden');
     document.getElementById('node-detail-modal').classList.add('flex');
   }
 
-  function updateModalModeUI() {
-    document.getElementById('detail-view-pane').classList.toggle('hidden', isEditMode);
-    document.getElementById('detail-edit-pane').classList.toggle('hidden', !isEditMode);
-    document.getElementById('btn-detail-save').classList.toggle('hidden', !isEditMode);
-    document.getElementById('btn-detail-mode-toggle').textContent = isEditMode ? '閲覧へ戻す' : '編集';
+  function renderDetailAttachments(n) {
+    const atts = Array.isArray(n.attachments) ? n.attachments : [];
+    const container = document.getElementById('detail-attachments-list');
+
+    if (atts.length === 0) {
+      container.innerHTML = '<p class="text-xs text-slate-500">添付ファイルなし</p>';
+      return;
+    }
+
+    container.innerHTML = atts.map((att, idx) => {
+      const isImg = att.type && att.type.startsWith('image/');
+      if (isImg) {
+        return `
+          <div class="bg-slate-950 border border-slate-800 rounded-2xl p-2.5 space-y-2">
+            <img src="${att.dataUrl}" alt="${escapeHtml(att.name)}" class="max-h-72 w-auto rounded-xl mx-auto border border-slate-800" />
+            <div class="flex items-center justify-between text-xs text-slate-400 px-1">
+              <span class="truncate">${escapeHtml(att.name)} (${formatBytes(att.size)})</span>
+              <div class="flex items-center gap-3 shrink-0">
+                <a href="${att.dataUrl}" download="${escapeHtml(att.name)}" class="text-cyan-400 hover:underline font-bold">保存</a>
+                <button type="button" data-del-att="${idx}" class="text-rose-400 hover:text-rose-300 font-bold">削除</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+      return `
+        <div class="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs">
+          <div class="flex items-center gap-2 min-w-0">
+            <span>📄</span>
+            <span class="text-slate-200 font-semibold truncate">${escapeHtml(att.name)}</span>
+            <span class="text-slate-500 shrink-0">(${formatBytes(att.size)})</span>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <a href="${att.dataUrl}" download="${escapeHtml(att.name)}" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 font-bold">ダウンロード</a>
+            <button type="button" data-del-att="${idx}" class="px-2 py-1 rounded-lg bg-rose-950 text-rose-300 font-bold">削除</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    container.querySelectorAll('[data-del-att]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const idx = Number(btn.getAttribute('data-del-att'));
+        n.attachments.splice(idx, 1);
+        renderDetailAttachments(n);
+        await save();
+        renderAll();
+      });
+    });
   }
 
-  function closeDetailModal() {
+  async function closeDetailModal() {
+    if (detailNodeId) {
+      const n = nodes.find(item => item.id === detailNodeId);
+      if (n) {
+        n.title = document.getElementById('detail-edit-title').value.trim() || '無題';
+        n.body = document.getElementById('detail-edit-body').value;
+        await save();
+        renderAll();
+      }
+    }
     document.getElementById('node-detail-modal').classList.add('hidden');
     document.getElementById('node-detail-modal').classList.remove('flex');
     detailNodeId = null;
   }
 
-  // イベントバインド
+  function getPinchInfo() {
+    const pts = Array.from(activePointers.values());
+    if (pts.length < 2) return null;
+    const dx = pts[1].clientX - pts[0].clientX;
+    const dy = pts[1].clientY - pts[0].clientY;
+    return {
+      dist: Math.hypot(dx, dy),
+      cx: (pts[0].clientX + pts[1].clientX) / 2,
+      cy: (pts[0].clientY + pts[1].clientY) / 2
+    };
+  }
+
   function bindEvents() {
     const vp = document.getElementById('canvas-viewport');
 
-    // キャンバスパン移動
     vp.addEventListener('pointerdown', (e) => {
       if (e.target.closest('.node-card')) return;
+      activePointers.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+
+      if (activePointers.size === 2) {
+        dragState = null;
+        isPanning = false;
+        const info = getPinchInfo();
+        lastPinchDist = info.dist;
+        lastPinchCenter = { x: info.cx, y: info.cy };
+        return;
+      }
+
       isPanning = true;
       panStart.x = e.clientX - view.x;
       panStart.y = e.clientY - view.y;
     });
 
     window.addEventListener('pointermove', (e) => {
-      if (dragNode) {
-        dragNode.x = (e.clientX - view.x) / view.scale - dragOffset.x;
-        dragNode.y = (e.clientY - view.y) / view.scale - dragOffset.y;
-        renderAll();
-      } else if (isPanning) {
+      if (activePointers.has(e.pointerId)) {
+        activePointers.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+      }
+
+      if (activePointers.size === 2) {
+        if (dragState) {
+          dragState.cardEl.classList.remove('is-dragging');
+          dragState = null;
+        }
+        const info = getPinchInfo();
+        if (info && lastPinchDist && lastPinchDist > 0) {
+          const rect = vp.getBoundingClientRect();
+          const ratio = info.dist / lastPinchDist;
+          const newScale = Math.min(Math.max(view.scale * ratio, 0.08), 2.5);
+
+          const pivotX = info.cx - rect.left;
+          const pivotY = info.cy - rect.top;
+          const dx = info.cx - lastPinchCenter.x;
+          const dy = info.cy - lastPinchCenter.y;
+
+          view.x = pivotX - (pivotX - view.x) * (newScale / view.scale) + dx;
+          view.y = pivotY - (pivotY - view.y) * (newScale / view.scale) + dy;
+          view.scale = newScale;
+
+          lastPinchDist = info.dist;
+          lastPinchCenter = { x: info.cx, y: info.cy };
+          applyTransform();
+        }
+        return;
+      }
+
+      if (dragState && dragState.pointerId === e.pointerId) {
+        const dx = (e.clientX - dragState.startClientX) / view.scale;
+        const dy = (e.clientY - dragState.startClientY) / view.scale;
+        if (Math.abs(e.clientX - dragState.startClientX) > 2 || Math.abs(e.clientY - dragState.startClientY) > 2) {
+          dragState.moved = true;
+        }
+        dragState.node.x = Math.round(dragState.startNodeX + dx);
+        dragState.node.y = Math.round(dragState.startNodeY + dy);
+        dragState.cardEl.style.left = `${dragState.node.x}px`;
+        dragState.cardEl.style.top = `${dragState.node.y}px`;
+
+        const ancestry = selectedId ? getAncestry(selectedId) : [];
+        renderEdges(new Set(ancestry.map(n => n.id)));
+        return;
+      }
+
+      if (isPanning && activePointers.size === 1) {
         view.x = e.clientX - panStart.x;
         view.y = e.clientY - panStart.y;
         applyTransform();
       }
     });
 
-    window.addEventListener('pointerup', () => {
-      if (dragNode) {
-        save();
-        dragNode = null;
+    const handlePointerEnd = (e) => {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size < 2) {
+        lastPinchDist = null;
+        lastPinchCenter = null;
       }
-      isPanning = false;
-    });
+      if (dragState && dragState.pointerId === e.pointerId) {
+        dragState.cardEl.classList.remove('is-dragging');
+        if (dragState.moved) {
+          save();
+        }
+        dragState = null;
+      }
+      if (activePointers.size === 1 && !dragState) {
+        const rem = Array.from(activePointers.values())[0];
+        panStart.x = rem.clientX - view.x;
+        panStart.y = rem.clientY - view.y;
+        isPanning = true;
+      }
+      if (activePointers.size === 0) {
+        isPanning = false;
+      }
+    };
 
-    // ホイールズーム
+    window.addEventListener('pointerup', handlePointerEnd);
+    window.addEventListener('pointercancel', handlePointerEnd);
+
     vp.addEventListener('wheel', (e) => {
       e.preventDefault();
       const factor = e.deltaY < 0 ? 1.1 : 0.9;
-      const newScale = Math.min(Math.max(view.scale * factor, 0.05), 3.0);
+      const newScale = Math.min(Math.max(view.scale * factor, 0.08), 2.5);
       const rect = vp.getBoundingClientRect();
       const mx = e.clientX - rect.left;
       const my = e.clientY - rect.top;
@@ -776,37 +1254,44 @@
       applyTransform();
     }, { passive: false });
 
-    // ズームボタン
     document.getElementById('btn-zoom-in').addEventListener('click', () => {
-      view.scale = Math.min(view.scale * 1.2, 3.0);
+      view.scale = Math.min(view.scale * 1.25, 2.5);
       applyTransform();
     });
     document.getElementById('btn-zoom-out').addEventListener('click', () => {
-      view.scale = Math.max(view.scale * 0.8, 0.05);
+      view.scale = Math.max(view.scale * 0.8, 0.08);
       applyTransform();
     });
     document.getElementById('btn-fit-view').addEventListener('click', fitToScreen);
     document.getElementById('btn-auto-layout').addEventListener('click', autoLayout);
 
-    // 新規テーマ作成
+    document.getElementById('btn-toggle-mobile-search').addEventListener('click', () => {
+      const box = document.getElementById('search-bar-box');
+      box.classList.toggle('hidden');
+      box.classList.toggle('flex');
+      if (!box.classList.contains('hidden')) {
+        document.getElementById('search-input').focus();
+      }
+    });
+
     document.getElementById('btn-new-root').addEventListener('click', () => {
       const newNode = {
         id: uid(),
         parentId: null,
         role: 'user',
         title: '新しいテーマ',
-        body: 'ここに調査テーマや最初の質問を入力（カード右上の「拡大」から編集できます）。',
-        x: (-view.x + 120) / view.scale,
-        y: (-view.y + 140) / view.scale
+        body: 'ここに調査テーマや最初の質問を入力してください。',
+        attachments: [],
+        x: Math.round((-view.x + 80) / view.scale),
+        y: Math.round((-view.y + 80) / view.scale)
       };
       nodes.push(newNode);
       selectedId = newNode.id;
       save();
       renderAll();
-      openDetailModal(newNode.id, true);
+      openDetailModal(newNode.id);
     });
 
-    // ロール切り替え
     document.getElementById('role-btn-ai').addEventListener('click', () => {
       activeRole = 'ai';
       document.getElementById('role-btn-ai').className = 'px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold transition';
@@ -818,31 +1303,43 @@
       document.getElementById('role-btn-ai').className = 'px-2.5 py-1 rounded-lg text-slate-400 hover:text-white font-bold transition';
     });
 
-    // 貼り付け追加フォーム
-    document.getElementById('add-node-form').addEventListener('submit', (e) => {
+    document.getElementById('input-attach-file').addEventListener('change', async (e) => {
+      const added = await readFilesAsAttachments(e.target.files);
+      pendingAttachments.push(...added);
+      renderPendingAttachments();
+      e.target.value = '';
+      if (added.length > 0) showToast(`${added.length}件のファイルを添付しました`);
+    });
+
+    document.getElementById('add-node-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const input = document.getElementById('paste-input');
       const raw = input.value.trim();
-      if (!raw) return;
+      if (!raw && pendingAttachments.length === 0) return;
 
+      const contentText = raw || '（添付ファイルのみ）';
       const autoSplit = document.getElementById('chk-auto-split').checked;
       const parent = selectedId ? nodes.find(n => n.id === selectedId) : null;
-      const baseX = parent ? parent.x + 350 : (-view.x + 120) / view.scale;
-      const baseY = parent ? parent.y : (-view.y + 160) / view.scale;
+      const baseX = parent ? parent.x + X_GAP : Math.round((-view.x + 80) / view.scale);
+      const baseY = parent ? parent.y : Math.round((-view.y + 80) / view.scale);
 
-      const parts = autoSplit ? parseMarkdownSections(raw) : [{ title: makeAutoTitle(raw), body: raw }];
-      const startY = baseY - ((parts.length - 1) * 175) / 2;
+      const parts = autoSplit
+        ? parseStructuredSections(contentText, activeRole)
+        : [{ role: activeRole, title: makeAutoTitle(contentText), body: contentText }];
 
+      const startY = baseY - ((parts.length - 1) * Y_GAP) / 2;
       let lastCreatedId = null;
+
       parts.forEach((part, idx) => {
         const created = {
           id: uid(),
           parentId: parent ? parent.id : null,
-          role: activeRole,
+          role: part.role || activeRole,
           title: part.title,
           body: part.body,
-          x: baseX,
-          y: startY + idx * 175
+          attachments: idx === 0 ? [...pendingAttachments] : [],
+          x: Math.round(baseX),
+          y: Math.round(startY + idx * Y_GAP)
         };
         nodes.push(created);
         lastCreatedId = created.id;
@@ -853,26 +1350,56 @@
         centerOnNode(nodes.find(n => n.id === lastCreatedId));
       }
       input.value = '';
-      save();
+      pendingAttachments = [];
+      renderPendingAttachments();
+      await save();
       renderAll();
-      showToast(parts.length > 1 ? `${parts.length}個のノードに自動分割して追加しました` : 'マップに追加しました');
+      showToast(parts.length > 1 ? `見出しごとに${parts.length}個のカードへ自動分岐しました` : 'マップに追加しました');
     });
 
-    // 枝の文脈コピー（公式Geminiへ貼り付けて続きの質問をする用）
-    document.getElementById('btn-copy-branch-context').addEventListener('click', async () => {
-      if (!selectedId) return;
-      const path = getAncestry(selectedId);
-      const formatted = path.map((n, i) => `【${i + 1}. ${n.role === 'ai' ? 'Geminiの回答' : '質問・前提'}: ${n.title}】\n${n.body}`).join('\n\n---\n\n');
-      const promptText = `以下はこれまでの整理内容です。この文脈を踏まえて、次の点について詳しく教えてください。\n\n${formatted}\n\n【次の質問】\n`;
-      try {
-        await navigator.clipboard.writeText(promptText);
-        showToast('枝の文脈プロンプトをコピーしました！公式Geminiに貼って質問できます');
-      } catch (e) {
-        showToast('コピーに失敗しました', true);
-      }
+    document.getElementById('btn-continue-in-gemini').addEventListener('click', () => {
+      openHandoffModal(selectedId);
     });
 
-    // 検索機能
+    document.getElementById('btn-close-handoff').addEventListener('click', () => {
+      document.getElementById('handoff-modal').classList.add('hidden');
+      document.getElementById('handoff-modal').classList.remove('flex');
+    });
+
+    document.getElementById('handoff-next-question').addEventListener('input', async () => {
+      const updated = buildHandoffPrompt();
+      document.getElementById('handoff-preview-text').value = updated;
+      await copyTextSafe(updated);
+    });
+
+    document.getElementById('btn-handoff-mode-full').addEventListener('click', async () => {
+      handoffIncludeFullPath = true;
+      updateHandoffModeButtons();
+      const updated = buildHandoffPrompt();
+      document.getElementById('handoff-preview-text').value = updated;
+      await copyTextSafe(updated);
+    });
+
+    document.getElementById('btn-handoff-mode-single').addEventListener('click', async () => {
+      handoffIncludeFullPath = false;
+      updateHandoffModeButtons();
+      const updated = buildHandoffPrompt();
+      document.getElementById('handoff-preview-text').value = updated;
+      await copyTextSafe(updated);
+    });
+
+    document.getElementById('btn-re-copy-handoff').addEventListener('click', async () => {
+      const txt = document.getElementById('handoff-preview-text').value;
+      await copyTextSafe(txt);
+      showToast('引き継ぎ文脈をコピーしました');
+    });
+
+    document.getElementById('btn-copy-and-open-gemini').addEventListener('click', async () => {
+      const txt = document.getElementById('handoff-preview-text').value;
+      await copyTextSafe(txt);
+      window.open('https://gemini.google.com/app', '_blank', 'noopener,noreferrer');
+    });
+
     const searchInput = document.getElementById('search-input');
     searchInput.addEventListener('input', () => {
       const q = searchInput.value.trim().toLowerCase();
@@ -923,107 +1450,130 @@
       searchInput.dispatchEvent(new Event('input'));
     });
 
-    // 詳細モーダル各種ボタン
+    // 詳細＆即編集モーダル操作
     document.getElementById('btn-close-detail').addEventListener('click', closeDetailModal);
-    document.getElementById('btn-detail-mode-toggle').addEventListener('click', () => {
-      isEditMode = !isEditMode;
-      updateModalModeUI();
+
+    // 入力中に自動保存
+    document.getElementById('detail-edit-title').addEventListener('input', () => {
+      const n = nodes.find(item => item.id === detailNodeId);
+      if (n) {
+        n.title = document.getElementById('detail-edit-title').value;
+        save();
+      }
     });
-    document.getElementById('btn-detail-save').addEventListener('click', () => {
+    document.getElementById('detail-edit-body').addEventListener('input', () => {
+      const n = nodes.find(item => item.id === detailNodeId);
+      if (n) {
+        n.body = document.getElementById('detail-edit-body').value;
+        save();
+      }
+    });
+
+    document.getElementById('detail-add-file-input').addEventListener('change', async (e) => {
       const n = nodes.find(item => item.id === detailNodeId);
       if (!n) return;
-      n.title = document.getElementById('detail-edit-title').value.trim() || '無題';
-      n.body = document.getElementById('detail-edit-body').value;
-      save();
+      if (!Array.isArray(n.attachments)) n.attachments = [];
+      const added = await readFilesAsAttachments(e.target.files);
+      n.attachments.push(...added);
+      renderDetailAttachments(n);
+      await save();
       renderAll();
-      openDetailModal(n.id, false);
-      showToast('変更を保存しました');
+      e.target.value = '';
     });
+
     document.getElementById('btn-detail-copy').addEventListener('click', async () => {
-      const n = nodes.find(item => item.id === detailNodeId);
-      if (!n) return;
-      await navigator.clipboard.writeText(`${n.title}\n\n${n.body}`);
-      showToast('ノード内容をコピーしました');
+      const title = document.getElementById('detail-edit-title').value;
+      const body = document.getElementById('detail-edit-body').value;
+      await copyTextSafe(`${title}\n\n${body}`);
+      showToast('コピーしました');
     });
-    document.getElementById('btn-detail-branch').addEventListener('click', () => {
-      if (!detailNodeId) return;
-      selectNode(detailNodeId);
-      closeDetailModal();
+
+    document.getElementById('btn-detail-branch').addEventListener('click', async () => {
+      const targetId = detailNodeId;
+      await closeDetailModal();
+      if (!targetId) return;
+      selectNode(targetId);
       document.getElementById('paste-input').focus();
     });
-    document.getElementById('btn-detail-split-now').addEventListener('click', () => {
+
+    document.getElementById('btn-detail-gemini-handoff').addEventListener('click', async () => {
+      const id = detailNodeId;
+      await closeDetailModal();
+      openHandoffModal(id);
+    });
+
+    document.getElementById('btn-detail-split-now').addEventListener('click', async () => {
       const parent = nodes.find(item => item.id === detailNodeId);
       if (!parent) return;
-      const parts = parseMarkdownSections(parent.body);
+      parent.title = document.getElementById('detail-edit-title').value.trim() || '無題';
+      parent.body = document.getElementById('detail-edit-body').value;
+
+      const parts = parseStructuredSections(parent.body, parent.role);
       if (parts.length <= 1) {
-        showToast('見出し（### や 1. **見出し**）が見つかりませんでした', true);
+        showToast('分割できる見出しが見つかりませんでした', true);
         return;
       }
-      const startY = parent.y - ((parts.length - 1) * 175) / 2;
+      const startY = parent.y - ((parts.length - 1) * Y_GAP) / 2;
       parts.forEach((p, idx) => {
         nodes.push({
           id: uid(),
           parentId: parent.id,
-          role: parent.role,
+          role: p.role || parent.role,
           title: p.title,
           body: p.body,
-          x: parent.x + 350,
-          y: startY + idx * 175
+          attachments: [],
+          x: Math.round(parent.x + X_GAP),
+          y: Math.round(startY + idx * Y_GAP)
         });
       });
-      save();
+      await save();
       renderAll();
-      closeDetailModal();
-      showToast(`${parts.length}個の子ノードに分解しました`);
+      document.getElementById('node-detail-modal').classList.add('hidden');
+      document.getElementById('node-detail-modal').classList.remove('flex');
+      detailNodeId = null;
+      showToast(`${parts.length}個の子カードに分割しました`);
     });
-    document.getElementById('btn-delete-single').addEventListener('click', () => {
+
+    document.getElementById('btn-delete-single').addEventListener('click', async () => {
       const target = nodes.find(item => item.id === detailNodeId);
       if (!target) return;
       nodes.forEach(n => { if (n.parentId === target.id) n.parentId = target.parentId; });
       nodes = nodes.filter(n => n.id !== target.id);
       if (selectedId === target.id) selectedId = nodes[0]?.id || null;
-      save();
+      await save();
       renderAll();
-      closeDetailModal();
-      showToast('ノードを削除しました');
+      document.getElementById('node-detail-modal').classList.add('hidden');
+      document.getElementById('node-detail-modal').classList.remove('flex');
+      detailNodeId = null;
+      showToast('カードを削除しました');
     });
-    document.getElementById('btn-delete-subtree').addEventListener('click', () => {
+
+    document.getElementById('btn-delete-subtree').addEventListener('click', async () => {
       if (!detailNodeId) return;
       const delSet = getDescendantIds(detailNodeId);
       nodes = nodes.filter(n => !delSet.has(n.id));
       if (selectedId && delSet.has(selectedId)) selectedId = nodes[0]?.id || null;
-      save();
+      await save();
       renderAll();
-      closeDetailModal();
+      document.getElementById('node-detail-modal').classList.add('hidden');
+      document.getElementById('node-detail-modal').classList.remove('flex');
+      detailNodeId = null;
       showToast('枝ごと削除しました');
     });
 
-    // スマホ下部ドロワー開閉
     document.getElementById('btn-toggle-sheet').addEventListener('click', () => {
       sheetExpanded = !sheetExpanded;
-      const sheet = document.getElementById('chat-sheet');
       const list = document.getElementById('ancestry-list');
       const btn = document.getElementById('btn-toggle-sheet');
       if (sheetExpanded) {
-        sheet.style.height = '72dvh';
         list.classList.remove('hidden');
         btn.textContent = '閉じる ▼';
       } else {
-        sheet.style.height = '130px';
         list.classList.add('hidden');
         btn.textContent = '履歴 ▲';
       }
     });
 
-    // ミニマップ表示切替
-    document.getElementById('btn-toggle-minimap').addEventListener('click', () => {
-      minimapVisible = !minimapVisible;
-      document.getElementById('minimap-box').classList.toggle('hidden', !minimapVisible);
-      document.getElementById('btn-toggle-minimap').textContent = minimapVisible ? 'ミニマップ隠す' : 'ミニマップ表示';
-      if (minimapVisible) drawMinimap();
-    });
-
-    // バックアップモーダル
     document.getElementById('btn-open-backup').addEventListener('click', () => {
       document.getElementById('backup-modal').classList.remove('hidden');
       document.getElementById('backup-modal').classList.add('flex');
@@ -1036,20 +1586,21 @@
       const blob = new Blob([JSON.stringify(nodes, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `gemini-map-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `gemini-local-map-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
     });
     document.getElementById('input-import-json').addEventListener('change', (e) => {
       const file = e.target.files[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = () => {
+      reader.onload = async () => {
         try {
           const imported = JSON.parse(reader.result);
           if (Array.isArray(imported)) {
             nodes = imported;
+            nodes.forEach(n => { if (!Array.isArray(n.attachments)) n.attachments = []; });
             selectedId = nodes[0]?.id || null;
-            save();
+            await save();
             renderAll();
             fitToScreen();
             showToast('JSONを読み込みました');
@@ -1061,18 +1612,18 @@
       };
       reader.readAsText(file);
     });
-    document.getElementById('btn-reset-demo').addEventListener('click', () => {
+    document.getElementById('btn-reset-demo').addEventListener('click', async () => {
       nodes = JSON.parse(JSON.stringify(DEFAULT_NODES));
       selectedId = nodes[nodes.length - 1].id;
-      save();
+      await save();
       renderAll();
       fitToScreen();
       document.getElementById('btn-close-backup').click();
     });
-    document.getElementById('btn-clear-all').addEventListener('click', () => {
+    document.getElementById('btn-clear-all').addEventListener('click', async () => {
       nodes = [];
       selectedId = null;
-      save();
+      await save();
       renderAll();
       document.getElementById('btn-close-backup').click();
       showToast('全データを消去しました');
