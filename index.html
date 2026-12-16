@@ -6,50 +6,27 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#090f1d" />
-  <title>会話マップAI v5 - 画像・PDF対応 無限キャンバス型分岐チャット</title>
+  <title>Gemini回答整理マップ - 構造化・分岐キャンバス</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
-    * {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
-    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100dvh;
-      overflow: hidden;
+      margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden;
       font-family: 'Inter', 'Noto Sans JP', sans-serif;
-      background-color: #070b14;
-      color: #f1f5f9;
-      user-select: none;
+      background-color: #070b14; color: #f1f5f9; user-select: none;
     }
-
-    /* 無限キャンバス背景（ドットグリッド） */
     #canvas-viewport {
       background-color: #090f1d;
       background-image: radial-gradient(#1e293b 1.35px, transparent 1.35px);
       background-size: 24px 24px;
       touch-action: none;
     }
+    .custom-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
 
-    .custom-scroll::-webkit-scrollbar {
-      width: 5px;
-      height: 5px;
-    }
-    .custom-scroll::-webkit-scrollbar-track {
-      background: transparent;
-    }
-    .custom-scroll::-webkit-scrollbar-thumb {
-      background: rgba(148, 163, 184, 0.35);
-      border-radius: 9999px;
-    }
-
-    /* ノードカードの視覚状態 */
-    .node-card {
-      transition: box-shadow 0.18s ease, opacity 0.18s ease, border-color 0.18s ease;
-    }
+    .node-card { transition: box-shadow 0.18s ease, opacity 0.18s ease, border-color 0.18s ease; }
     .node-selected {
       box-shadow: 0 0 0 2.5px #22d3ee, 0 14px 32px -4px rgba(34, 211, 238, 0.48);
       z-index: 20 !important;
@@ -62,101 +39,60 @@
       box-shadow: 0 0 0 2.5px #f59e0b, 0 0 24px rgba(245, 158, 11, 0.55) !important;
       z-index: 18 !important;
     }
-    .node-dimmed {
-      opacity: 0.65;
-    }
-    .node-default {
-      box-shadow: 0 8px 20px -4px rgba(2, 6, 23, 0.78);
-    }
+    .node-dimmed { opacity: 0.55; }
+    .node-default { box-shadow: 0 8px 20px -4px rgba(2, 6, 23, 0.78); }
 
-    @keyframes dashFlow {
-      to {
-        stroke-dashoffset: -24;
-      }
-    }
-    .edge-active {
-      stroke-dasharray: 6 6;
-      animation: dashFlow 1.1s linear infinite;
-    }
+    @keyframes dashFlow { to { stroke-dashoffset: -24; } }
+    .edge-active { stroke-dasharray: 6 6; animation: dashFlow 1.1s linear infinite; }
 
-    .node-body-scroll {
-      overscroll-behavior: contain;
-    }
-    .node-selected .node-body-scroll {
-      touch-action: pan-y;
-      user-select: text;
-    }
-
-    .selectable-text {
-      user-select: text;
-    }
+    .selectable-text { user-select: text; }
   </style>
 </head>
 <body class="flex flex-col h-[100dvh] w-screen overflow-hidden">
 
   <!-- トップヘッダーバー -->
   <header class="bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-2.5 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 z-30 shrink-0">
-    <!-- 左：タイトル・ノード数・アクティブモデル -->
     <div class="flex items-center gap-2 min-w-0">
-      <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-cyan-500 to-indigo-600 flex items-center justify-center shadow-md shadow-cyan-500/20 shrink-0">
+      <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-cyan-500 to-emerald-600 flex items-center justify-center shadow-md shadow-cyan-500/20 shrink-0">
         <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7" />
         </svg>
       </div>
       <div class="min-w-0">
         <div class="flex items-center gap-1.5">
-          <h1 class="font-bold text-xs sm:text-sm text-slate-100 truncate">会話マップAI</h1>
+          <h1 class="font-bold text-xs sm:text-sm text-slate-100 truncate">Gemini回答整理マップ</h1>
           <span id="node-count-badge" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 border border-slate-700 font-mono shrink-0">0件</span>
         </div>
-        <p id="active-model-badge" class="text-[10px] text-slate-400 truncate max-w-[140px] sm:max-w-[220px]">gemini-3.5-flash-lite</p>
+        <p class="text-[10px] text-emerald-400 truncate">API制限ゼロ・完全ローカル整理モード</p>
       </div>
     </div>
 
-    <!-- 中央：検索ジャンプバー -->
+    <!-- 検索バー -->
     <div class="order-3 sm:order-2 w-full sm:w-auto flex-1 max-w-md flex items-center gap-1 bg-slate-950/90 border border-slate-700/90 rounded-xl px-2.5 py-1">
       <svg class="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
       </svg>
-      <input
-        type="text"
-        id="search-input"
-        placeholder="キーワード検索（一致ノードへ移動）..."
-        class="w-full bg-transparent text-xs text-slate-100 placeholder-slate-500 outline-none selectable-text"
-      />
+      <input type="text" id="search-input" placeholder="キーワード検索（一致ノードへ移動）..." class="w-full bg-transparent text-xs text-slate-100 placeholder-slate-500 outline-none selectable-text" />
       <span id="search-counter" class="text-[10px] font-mono text-amber-300 shrink-0 hidden">0/0</span>
-      <button type="button" id="btn-search-prev" class="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white hidden" title="前の候補">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
-      </button>
-      <button type="button" id="btn-search-next" class="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white hidden" title="次の候補">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
-      </button>
-      <button type="button" id="btn-search-clear" class="p-1 rounded hover:bg-slate-800 text-slate-500 hover:text-slate-200 hidden" title="クリア">
-        <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-      </button>
+      <button type="button" id="btn-search-prev" class="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white hidden">◀</button>
+      <button type="button" id="btn-search-next" class="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white hidden">▶</button>
+      <button type="button" id="btn-search-clear" class="p-1 rounded hover:bg-slate-800 text-slate-500 hover:text-slate-200 hidden">✕</button>
     </div>
 
-    <!-- 右：操作ボタン群 -->
-    <div class="order-2 sm:order-3 flex items-center gap-1 sm:gap-1.5 shrink-0">
-      <button id="btn-new-root" title="新しい話題（起点ノード）を作成" class="p-2 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 text-xs font-medium border border-slate-700 transition flex items-center gap-1">
-        <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-        </svg>
-        <span class="hidden md:inline">新規話題</span>
+    <!-- 操作ボタン群 -->
+    <div class="order-2 sm:order-3 flex items-center gap-1.5 shrink-0">
+      <button id="btn-new-root" title="新しいテーマ（起点ノード）を作成" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 text-xs font-medium border border-slate-700 transition flex items-center gap-1">
+        <span class="text-emerald-400 font-bold">+</span>
+        <span class="hidden md:inline">新規テーマ</span>
       </button>
 
-      <button id="btn-auto-layout" title="コンパクト自動整列" class="p-2 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 text-xs font-medium border border-slate-700 transition flex items-center gap-1">
-        <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h10M4 18h14" />
-        </svg>
+      <button id="btn-auto-layout" title="ツリー自動整列" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 text-xs font-medium border border-slate-700 transition flex items-center gap-1">
+        <span class="text-sky-400">⫿</span>
         <span class="hidden md:inline">自動整列</span>
       </button>
 
-      <button id="btn-open-settings" title="API設定・一括取込・保存" class="px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-semibold shadow-md shadow-indigo-600/25 transition flex items-center gap-1">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-        </svg>
-        <span>設定・取込</span>
+      <button id="btn-open-backup" title="JSON保存・復元・全消去" class="px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-semibold shadow-md shadow-indigo-600/25 transition">
+        保存・管理
       </button>
     </div>
   </header>
@@ -171,22 +107,11 @@
         <div id="nodes-layer" class="relative"></div>
       </div>
 
-      <!-- APIキー未設定時の案内バナー -->
-      <div id="api-warning-banner" class="hidden absolute top-3 left-3 right-3 sm:right-auto z-20 bg-amber-950/90 backdrop-blur-md border border-amber-500/50 rounded-2xl p-3 shadow-xl max-w-md">
-        <div class="flex items-start gap-2.5">
-          <span class="text-amber-400 text-base leading-none mt-0.5">🔑</span>
-          <div class="flex-1 text-xs">
-            <p class="font-semibold text-amber-200">Gemini APIキーが未設定です</p>
-            <p class="text-amber-300/85 mt-0.5 leading-relaxed">現在テスト応答モードです。「設定・取込」からGoogle AI Studioの無料APIキーを保存すると、画像・PDF読取や長文出力に対応したGemini AIと対話できます。</p>
-            <button id="btn-banner-settings" class="mt-2 px-3 py-1 rounded-xl bg-amber-500 text-slate-950 font-bold text-[11px] hover:bg-amber-400 transition">
-              APIキー設定・ログ取込を開く
-            </button>
-          </div>
-        </div>
-      </div>
+      <!-- トースト通知 -->
+      <div id="toast-msg" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-emerald-600 text-white text-xs font-bold shadow-xl transition-opacity"></div>
 
       <!-- 左下：リアルタイムミニマップ -->
-      <div id="minimap-wrapper" class="absolute bottom-[132px] lg:bottom-4 left-3 z-20 flex flex-col items-start gap-1.5">
+      <div id="minimap-wrapper" class="absolute bottom-[138px] lg:bottom-4 left-3 z-20 flex flex-col items-start gap-1.5">
         <div id="minimap-box" class="w-36 h-24 sm:w-44 sm:h-28 bg-slate-950/90 backdrop-blur-md border border-slate-700/90 rounded-xl shadow-2xl overflow-hidden relative cursor-crosshair">
           <canvas id="minimap-canvas" class="w-full h-full block"></canvas>
           <span class="absolute top-1 left-1.5 text-[9px] font-mono text-slate-500 pointer-events-none">MINIMAP</span>
@@ -196,1977 +121,974 @@
         </button>
       </div>
 
-      <!-- 右下：広域ズームコントロール（5%〜300%）＋ 全体フィット -->
-      <div class="absolute bottom-[132px] lg:bottom-4 right-3 z-20 flex items-center gap-1 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 p-1 rounded-xl shadow-xl">
-        <button id="btn-zoom-out" class="w-8 h-8 rounded-lg hover:bg-slate-800 active:bg-slate-700 flex items-center justify-center text-slate-200" title="縮小（最小5%）">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 12H4" /></svg>
-        </button>
+      <!-- 右下：広域ズームコントロール -->
+      <div class="absolute bottom-[138px] lg:bottom-4 right-3 z-20 flex items-center gap-1 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 p-1 rounded-xl shadow-xl">
+        <button id="btn-zoom-out" class="w-8 h-8 rounded-lg hover:bg-slate-800 flex items-center justify-center text-slate-200 font-bold">−</button>
         <span id="zoom-level-label" class="text-[11px] font-mono text-cyan-300 w-11 text-center font-semibold">100%</span>
-        <button id="btn-zoom-in" class="w-8 h-8 rounded-lg hover:bg-slate-800 active:bg-slate-700 flex items-center justify-center text-slate-200" title="拡大（最大300%）">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" /></svg>
-        </button>
+        <button id="btn-zoom-in" class="w-8 h-8 rounded-lg hover:bg-slate-800 flex items-center justify-center text-slate-200 font-bold">＋</button>
         <div class="w-px h-5 bg-slate-700 mx-0.5"></div>
-        <button id="btn-fit-view" class="px-2.5 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-[11px] font-bold text-slate-100 transition" title="全ノードを画面内に収める">
-          全体
-        </button>
+        <button id="btn-fit-view" class="px-2.5 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-100 transition">全体</button>
       </div>
     </main>
 
-    <!-- チャット・文脈ドロワー（スマホ：下部開閉シート / PC：右サイドバー） -->
-    <aside id="chat-sheet" class="fixed lg:static inset-x-0 bottom-0 lg:inset-auto lg:w-[420px] bg-slate-900/95 backdrop-blur-xl border-t lg:border-t-0 lg:border-l border-slate-700/90 rounded-t-3xl lg:rounded-none flex flex-col z-30 transition-all duration-300 ease-out shadow-[0_-10px_35px_rgba(0,0,0,0.65)] lg:shadow-none h-[122px] lg:h-full">
+    <!-- 右サイドバー / スマホ下部ドロワー：貼り付け＆文脈管理 -->
+    <aside id="chat-sheet" class="fixed lg:static inset-x-0 bottom-0 lg:inset-auto lg:w-[440px] bg-slate-900/95 backdrop-blur-xl border-t lg:border-t-0 lg:border-l border-slate-700/90 rounded-t-3xl lg:rounded-none flex flex-col z-30 transition-all duration-300 ease-out shadow-[0_-10px_35px_rgba(0,0,0,0.65)] lg:shadow-none h-[130px] lg:h-full">
       
-      <!-- スマホ用開閉ハンドルバー -->
+      <!-- ヘッダーバー -->
       <div id="sheet-toggle-header" class="px-4 pt-2 pb-2 border-b border-slate-800/90 flex items-center justify-between cursor-pointer lg:cursor-default shrink-0">
         <div class="flex items-center gap-2 min-w-0">
           <div class="w-8 h-1 rounded-full bg-slate-600 lg:hidden mr-1 shrink-0"></div>
           <span class="w-2 h-2 rounded-full bg-cyan-400 shrink-0"></span>
-          <span id="selected-node-meta" class="text-xs font-bold text-slate-200 truncate">文脈パス（選択中の枝）</span>
+          <span id="selected-node-meta" class="text-xs font-bold text-slate-200 truncate">選択中の枝（文脈パス）</span>
         </div>
-        <button type="button" id="btn-toggle-sheet" class="lg:hidden px-2.5 py-1 rounded-lg bg-slate-800 text-cyan-300 text-[11px] font-semibold border border-slate-700 shrink-0">
-          履歴を開く ▲
-        </button>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" id="btn-copy-branch-context" title="この枝の履歴をまとめてコピー（公式Geminiへの続き質問用）" class="px-2.5 py-1 rounded-lg bg-cyan-950 hover:bg-cyan-900 text-cyan-300 text-[11px] font-bold border border-cyan-700/70 transition">
+            📋 枝の文脈コピー
+          </button>
+          <button type="button" id="btn-toggle-sheet" class="lg:hidden px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 text-[11px] font-semibold border border-slate-700">
+            履歴 ▲
+          </button>
+        </div>
       </div>
 
       <!-- 遡り会話履歴リスト -->
-      <div id="ancestry-list" class="flex-1 overflow-y-auto p-3.5 space-y-2.5 custom-scroll hidden lg:block">
-        <!-- JSで描画 -->
-      </div>
+      <div id="ancestry-list" class="flex-1 overflow-y-auto p-3.5 space-y-2.5 custom-scroll hidden lg:block"></div>
 
-      <!-- 返信・分岐入力フォーム（画像・ファイル添付対応） -->
-      <div class="p-2.5 sm:p-3.5 bg-slate-950/75 border-t border-slate-800/80 shrink-0 space-y-2">
-        <!-- 添付ファイルプレビューバー -->
-        <div id="attachment-preview-bar" class="hidden flex items-center gap-2 overflow-x-auto pb-1 custom-scroll"></div>
-
-        <form id="reply-form" class="flex items-end gap-1.5 sm:gap-2">
-          <!-- 非表示ファイル入力 -->
-          <input
-            type="file"
-            id="file-input"
-            multiple
-            accept="image/*,application/pdf,.txt,.csv,.md,.json,.js,.py,.html,.css,.xml,.log"
-            class="hidden"
-          />
-          <button
-            type="button"
-            id="btn-attach-file"
-            title="画像・PDF・テキストファイルを添付"
-            class="h-10 w-10 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-95 border border-slate-700 text-slate-300 hover:text-cyan-300 flex items-center justify-center shrink-0 transition"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
-            </svg>
-          </button>
-
-          <div class="flex-1 relative">
-            <textarea
-              id="reply-input"
-              rows="1"
-              placeholder="質問を入力（画像・PDF添付可）..."
-              class="w-full rounded-2xl bg-slate-900 border border-slate-700 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 text-sm text-slate-100 placeholder-slate-500 px-3.5 py-2.5 resize-none outline-none transition max-h-28 custom-scroll selectable-text"
-            ></textarea>
+      <!-- 貼り付け・ノード追加フォーム -->
+      <div class="p-2.5 sm:p-3.5 bg-slate-950/85 border-t border-slate-800/80 shrink-0 space-y-2">
+        <div class="flex items-center justify-between gap-2 text-[11px]">
+          <div class="flex items-center gap-1 bg-slate-900 p-0.5 rounded-xl border border-slate-800">
+            <button type="button" id="role-btn-ai" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold transition">Gemini回答</button>
+            <button type="button" id="role-btn-user" class="px-2.5 py-1 rounded-lg text-slate-400 hover:text-white font-bold transition">自分の質問・メモ</button>
           </div>
+          <label class="flex items-center gap-1.5 text-slate-300 cursor-pointer select-none">
+            <input type="checkbox" id="chk-auto-split" checked class="rounded accent-cyan-500 w-3.5 h-3.5" />
+            <span>見出し(###等)で自動分岐</span>
+          </label>
+        </div>
+
+        <form id="add-node-form" class="flex items-end gap-2">
+          <textarea
+            id="paste-input"
+            rows="2"
+            placeholder="公式Geminiの回答をここに貼り付け（見出しごとに自動分割してマップ化できます）..."
+            class="flex-1 rounded-2xl bg-slate-900 border border-slate-700 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 text-xs sm:text-sm text-slate-100 placeholder-slate-500 px-3 py-2 resize-none outline-none transition max-h-32 custom-scroll selectable-text"
+          ></textarea>
           <button
             type="submit"
-            id="btn-send"
-            class="h-10 px-3.5 sm:px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 disabled:opacity-50 text-white text-xs font-bold shadow-lg shadow-indigo-600/30 transition flex items-center gap-1 shrink-0"
+            class="h-11 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold shadow-lg shadow-indigo-600/30 transition shrink-0"
           >
-            <span>送信</span>
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M12 5l7 7-7 7" />
-            </svg>
+            マップ追加
           </button>
         </form>
       </div>
     </aside>
   </div>
 
-  <!-- モーダル1：拡大・固定閲覧＆編集・続き生成モーダル -->
+  <!-- モーダル1：拡大閲覧＆編集・手動子ノード分岐モーダル -->
   <div id="node-detail-modal" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md hidden items-center justify-center p-2.5 sm:p-5">
     <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-2xl max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden">
       <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2 bg-slate-900/95 shrink-0">
         <div class="flex items-center gap-2 min-w-0">
-          <span id="detail-role-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-sky-500/20 text-sky-300 shrink-0">あなた</span>
+          <span id="detail-role-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-lg shrink-0">Gemini</span>
           <span id="detail-step-label" class="text-xs text-slate-400 font-mono truncate">#1</span>
-          <span id="detail-truncated-badge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0">上限到達</span>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          <button type="button" id="btn-detail-copy" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition">
-            コピー
-          </button>
-          <button type="button" id="btn-detail-mode-toggle" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition">
-            編集モード
-          </button>
-          <button type="button" id="btn-close-detail" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white ml-1" title="閉じる">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-          </button>
+          <button type="button" id="btn-detail-copy" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700">コピー</button>
+          <button type="button" id="btn-detail-mode-toggle" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">編集</button>
+          <button type="button" id="btn-close-detail" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white ml-1">✕</button>
         </div>
       </div>
 
-      <!-- 閲覧モード領域 -->
+      <!-- 閲覧領域 -->
       <div id="detail-view-pane" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3 custom-scroll selectable-text">
         <h2 id="detail-view-title" class="text-base sm:text-lg font-bold text-cyan-300 border-b border-slate-800 pb-2"></h2>
-        <div id="detail-view-attachments" class="hidden flex flex-wrap gap-2 pb-1"></div>
         <div id="detail-view-body" class="text-sm sm:text-[15px] leading-relaxed text-slate-100 whitespace-pre-wrap break-words"></div>
       </div>
 
-      <!-- 編集モード領域 -->
+      <!-- 編集領域 -->
       <div id="detail-edit-pane" class="hidden flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 custom-scroll">
         <div>
-          <label class="block text-[11px] font-bold text-slate-400 mb-1">見出しタイトル</label>
-          <input
-            type="text"
-            id="detail-edit-title"
-            placeholder="ノードの要約タイトル..."
-            class="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-cyan-500 text-sm font-bold text-cyan-200 px-3.5 py-2.5 outline-none selectable-text"
-          />
+          <label class="block text-[11px] font-bold text-slate-400 mb-1">カード見出し</label>
+          <input type="text" id="detail-edit-title" class="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-cyan-500 text-sm font-bold text-cyan-200 px-3.5 py-2.5 outline-none selectable-text" />
         </div>
-        <div class="flex-1 flex flex-col">
-          <label class="block text-[11px] font-bold text-slate-400 mb-1">メッセージ本文</label>
-          <textarea
-            id="detail-edit-body"
-            rows="12"
-            class="w-full rounded-2xl bg-slate-950 border border-slate-700 focus:border-cyan-500 text-sm leading-relaxed text-slate-100 p-3.5 outline-none resize-y custom-scroll selectable-text"
-          ></textarea>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-400 mb-1">本文</label>
+          <textarea id="detail-edit-body" rows="12" class="w-full rounded-2xl bg-slate-950 border border-slate-700 focus:border-cyan-500 text-sm leading-relaxed text-slate-100 p-3.5 outline-none resize-y custom-scroll selectable-text"></textarea>
         </div>
       </div>
 
-      <!-- モーダル下部アクションバー -->
+      <!-- 下部アクション -->
       <div class="px-4 py-3 border-t border-slate-800 bg-slate-950/80 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div class="flex items-center gap-1.5">
-          <button type="button" id="btn-delete-single" class="px-2.5 py-1.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 text-rose-300 border border-rose-800/60 text-[11px] font-semibold">
-            このノードのみ削除
-          </button>
-          <button type="button" id="btn-delete-subtree" class="px-2.5 py-1.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 text-rose-300 border border-rose-800/60 text-[11px] font-semibold">
-            枝ごと削除
-          </button>
+          <button type="button" id="btn-delete-single" class="px-2.5 py-1.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 text-rose-300 border border-rose-800/60 text-[11px] font-semibold">単体削除</button>
+          <button type="button" id="btn-delete-subtree" class="px-2.5 py-1.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 text-rose-300 border border-rose-800/60 text-[11px] font-semibold">枝ごと削除</button>
         </div>
-
         <div class="flex items-center gap-2 ml-auto">
-          <button type="button" id="btn-detail-continue" class="hidden px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold shadow transition">
-            続きを生成 (Continue)
-          </button>
-          <button type="button" id="btn-detail-branch" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow transition">
-            + ここから分岐
-          </button>
-          <button type="button" id="btn-detail-save" class="hidden px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 text-xs font-bold shadow transition">
-            変更を保存
-          </button>
+          <button type="button" id="btn-detail-split-now" class="px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold shadow">見出しで子ノード分割</button>
+          <button type="button" id="btn-detail-branch" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow">+ ここから分岐</button>
+          <button type="button" id="btn-detail-save" class="hidden px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 text-xs font-bold shadow">保存</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- モーダル2：設定・一括インポート・自動リトライ＆予備モデル設定 -->
-  <div id="settings-modal" class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm hidden items-center justify-center p-3 sm:p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-lg max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden">
-      <div class="p-4 border-b border-slate-800 flex items-center justify-between shrink-0">
-        <h3 class="text-sm font-bold text-slate-100">⚙️ 設定・会話ログ一括取込・バックアップ</h3>
-        <button id="btn-close-settings" class="p-1.5 rounded-xl bg-slate-800 text-slate-400 hover:text-white">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-        </button>
-      </div>
-
-      <div class="p-4 overflow-y-auto space-y-4 custom-scroll text-xs">
-
-        <!-- 1. スマート会話ログ一括インポート -->
-        <section class="space-y-2.5 bg-indigo-950/35 p-3.5 rounded-2xl border border-indigo-500/35">
-          <div class="flex items-center justify-between">
-            <span class="font-bold text-indigo-200">📥 共有リンク等の会話ログ一括マップ化</span>
-            <span class="text-[10px] px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300">自動結合・折り返し対応</span>
-          </div>
-          <p class="text-slate-300 leading-relaxed">
-            共有ページ等を全選択コピーしたテキストを貼り付けると、余分なUI文言を取り除き、適切な会話ブロック単位でマップに展開します。
-          </p>
-          <textarea
-            id="import-raw-text"
-            rows="4"
-            placeholder="ここにコピーした会話ログ全文をペースト..."
-            class="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-indigo-400 text-xs text-slate-100 p-2.5 outline-none custom-scroll selectable-text"
-          ></textarea>
-          <div class="grid grid-cols-2 gap-2">
-            <button type="button" id="btn-import-split" class="py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold transition shadow">
-              自動分割してマップ化
-            </button>
-            <button type="button" id="btn-import-single" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold border border-slate-700 transition">
-              1つの起点として配置
-            </button>
-          </div>
-        </section>
-
-        <!-- 2. Gemini APIキー・メイン＆予備モデル設定 -->
-        <section class="space-y-2.5 bg-slate-950/75 p-3.5 rounded-2xl border border-slate-800">
-          <label class="block font-bold text-slate-200">🔑 Gemini API キー（Google AI Studio 無料枠）</label>
-          <input
-            type="password"
-            id="input-api-key"
-            placeholder="AIzaSy..."
-            class="w-full rounded-xl bg-slate-900 border border-slate-700 focus:border-cyan-500 text-xs text-slate-100 px-3 py-2.5 outline-none font-mono selectable-text"
-          />
-
-          <div class="pt-1 space-y-1.5">
-            <label class="block font-bold text-slate-200">🤖 メイン使用モデル（デフォルト: gemini-3.5-flash-lite）</label>
-            <div class="flex gap-1.5">
-              <select id="select-model-preset" class="rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-200 px-2.5 py-2 outline-none">
-                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite（無料枠推奨）</option>
-                <option value="gemini-3.5-flash">gemini-3.5-flash（標準・高性能）</option>
-                <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview（上位推論）</option>
-                <option value="custom">手動入力...</option>
-              </select>
-              <input
-                type="text"
-                id="input-model-id"
-                value="gemini-3.5-flash-lite"
-                placeholder="モデルIDを入力"
-                class="flex-1 rounded-xl bg-slate-900 border border-slate-700 focus:border-cyan-500 text-xs text-cyan-200 px-3 py-2 outline-none font-mono selectable-text"
-              />
-            </div>
-          </div>
-
-          <div class="pt-1 space-y-1.5">
-            <label class="block font-bold text-slate-200">🔄 混雑時の自動リトライ＆予備モデル切替</label>
-            <div class="flex items-center gap-2">
-              <input type="checkbox" id="chk-auto-fallback" checked class="w-4 h-4 accent-cyan-500 rounded" />
-              <span class="text-slate-300">503/429混雑エラー時に自動再試行＋予備モデルへ切替</span>
-            </div>
-            <input
-              type="text"
-              id="input-fallback-model-id"
-              value="gemini-3.5-flash"
-              placeholder="予備モデルID（例: gemini-3.5-flash）"
-              class="w-full rounded-xl bg-slate-900 border border-slate-700 focus:border-cyan-500 text-xs text-slate-300 px-3 py-2 outline-none font-mono selectable-text"
-            />
-          </div>
-
-          <button type="button" id="btn-save-api-settings" class="w-full py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold transition shadow">
-            APIキー・モデル設定を保存
-          </button>
-          <p id="api-save-status" class="text-[11px] text-emerald-400 hidden">✓ 保存しました（同ドメインならファイル更新後も引き継がれます）</p>
-        </section>
-
-        <!-- 3. データ管理・バックアップ -->
-        <section class="space-y-2 bg-slate-950/75 p-3.5 rounded-2xl border border-slate-800">
-          <div class="font-bold text-slate-200">💾 マップデータのバックアップ・復元</div>
-          <div class="grid grid-cols-2 gap-2 pt-1">
-            <button type="button" id="btn-export-json" class="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold border border-slate-700">
-              JSONファイル保存
-            </button>
-            <label class="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold border border-slate-700 text-center cursor-pointer">
-              JSON読込
-              <input type="file" id="input-import-json" accept=".json" class="hidden" />
-            </label>
-          </div>
-          <button type="button" id="btn-reset-demo" class="w-full mt-1 py-2 px-3 rounded-xl bg-rose-950/70 hover:bg-rose-900/80 text-rose-300 font-semibold border border-rose-800/50">
-            マップを初期化（デモデータに戻す）
-          </button>
-        </section>
-      </div>
-    </div>
-  </div>
-
-  <!-- モーダル3：新規話題作成 -->
-  <div id="new-root-modal" class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm hidden items-center justify-center p-4">
+  <!-- モーダル2：バックアップ・JSON管理モーダル -->
+  <div id="backup-modal" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md hidden items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-md p-5 space-y-4 shadow-2xl">
-      <h3 class="text-sm font-bold text-slate-100">🌱 新しい話題（起点ノード）を作成</h3>
-      <textarea
-        id="new-root-text"
-        rows="4"
-        placeholder="新しく調べたいテーマや最初の質問を入力..."
-        class="w-full rounded-2xl bg-slate-950 border border-slate-700 focus:border-emerald-500 text-sm text-slate-100 p-3 outline-none selectable-text"
-      ></textarea>
-      <div class="flex justify-end gap-2">
-        <button id="btn-cancel-root" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold">キャンセル</button>
-        <button id="btn-create-root" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">作成してAIに聞く</button>
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h2 class="text-sm font-bold text-slate-100">データ保存・管理（ローカルストレージ）</h2>
+        <button type="button" id="btn-close-backup" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <p class="text-xs text-slate-400 leading-relaxed">
+        データはすべてお使いのブラウザ内に自動保存されます。端末間の移動や万が一のキャッシュ消去に備え、定期的にJSONファイルとして保存してください。
+      </p>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button type="button" id="btn-export-json" class="px-3 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 text-xs font-bold">JSON書き出し</button>
+        <label class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold text-center cursor-pointer border border-slate-700">
+          JSON読み込み
+          <input type="file" id="input-import-json" accept=".json" class="hidden" />
+        </label>
+      </div>
+      <div class="pt-2 border-t border-slate-800 flex justify-between items-center">
+        <button type="button" id="btn-reset-demo" class="text-xs text-slate-400 hover:text-cyan-300 underline">サンプルマップに戻す</button>
+        <button type="button" id="btn-clear-all" class="px-3 py-1.5 rounded-xl bg-rose-950 hover:bg-rose-900 text-rose-300 text-xs font-bold border border-rose-800">全データ消去</button>
       </div>
     </div>
   </div>
 
-  <!-- トースト通知 -->
-  <div id="toast-msg" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-slate-800/95 border border-cyan-500/50 text-cyan-200 text-xs font-semibold px-4 py-2 rounded-full shadow-xl hidden transition-opacity"></div>
+<script>
+(() => {
+  const STORAGE_KEY = 'gemini_structured_map_v1';
+  const NODE_W = 280;
+  const NODE_H = 148;
 
-  <script>
-    // ==========================================
-    // 1. 永続ストレージ・定数・初期状態管理
-    // ==========================================
-    const STORAGE_KEY_NODES = 'conv_map_nodes_v3';
-    const STORAGE_KEY_SELECTED = 'conv_map_selected_v3';
-    const STORAGE_KEY_API = 'conv_map_gemini_apikey_v1';
-    const STORAGE_KEY_MODEL = 'conv_map_gemini_model_v1';
-    const STORAGE_KEY_FALLBACK = 'conv_map_gemini_fallback_v1';
-    const STORAGE_KEY_AUTO_FALLBACK = 'conv_map_auto_fallback_v1';
+  let nodes = [];
+  let selectedId = null;
+  let activeRole = 'ai';
+  let detailNodeId = null;
+  let isEditMode = false;
+  let sheetExpanded = false;
+  let minimapVisible = true;
 
-    const CARD_WIDTH = 286;
-    const CARD_HEIGHT = 176;
-    const MIN_SCALE = 0.05;
-    const MAX_SCALE = 3.0;
+  // ビューポート状態
+  let view = { x: 80, y: 80, scale: 0.9 };
+  let isPanning = false;
+  let panStart = { x: 0, y: 0 };
+  let dragNode = null;
+  let dragOffset = { x: 0, y: 0 };
+  let searchHits = [];
+  let searchIdx = 0;
 
-    function extractAutoTitle(content, role) {
-      if (!content) return role === 'user' ? '質問' : 'AI応答';
-      const firstLine = content.split('\n').map(l => l.replace(/^[#*\-\s>]+/, '').trim()).find(l => l.length > 0) || '';
-      if (!firstLine) return role === 'user' ? '質問' : 'AI応答';
-      return firstLine.length > 26 ? firstLine.slice(0, 26) + '…' : firstLine;
+  // 初期サンプルデータ
+  const DEFAULT_NODES = [
+    {
+      id: 'n1',
+      parentId: null,
+      role: 'user',
+      title: '法務・契約調査の安全運用ルール',
+      body: '公式Geminiで調べた法務・登記・税務の回答を整理し、確認すべき論点ごとに分岐させて管理するマップ。',
+      x: 60,
+      y: 220
+    },
+    {
+      id: 'n2',
+      parentId: 'n1',
+      role: 'ai',
+      title: '論点1：一次情報の裏取り',
+      body: '公式GeminiのGoogle検索グラウンディングで表示されたリンク元（e-Gov法令検索や国税庁タックスアンサー）を必ず確認する。',
+      x: 410,
+      y: 110
+    },
+    {
+      id: 'n3',
+      parentId: 'n1',
+      role: 'ai',
+      title: '論点2：分岐プロンプトの活用',
+      body: '右上の「📋 枝の文脈コピー」を押すと、ここまでの流れがコピーされる。そのまま公式Geminiに貼って深掘り質問ができる。',
+      x: 410,
+      y: 330
     }
+  ];
 
-    const defaultNodes = {
-      "n1": {
-        "id": "n1",
-        "parentId": null,
-        "role": "user",
-        "title": "会話マップAI（画像・PDF対応）",
-        "content": "マップ上にトーク内容が見れるAIチャットボット。画像やPDFを添付して質問したり、過去のノードをタップして枝分かれできます。",
-        "x": 60,
-        "y": 140
-      },
-      "n2": {
-        "id": "n2",
-        "parentId": "n1",
-        "role": "assistant",
-        "title": "画像・PDF添付＆長文出力対応",
-        "content": "入力欄左側の「📎 クリップアイコン」から写真・スクショ・PDF・テキストファイルを添付して送信できます。さらに最大16,384トークンの長文出力や「続きを生成」、拡大固定モーダルでの快適な閲覧・編集にも対応しています。",
-        "x": 400,
-        "y": 140
+  // 初期化
+  function init() {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      nodes = saved ? JSON.parse(saved) : JSON.parse(JSON.stringify(DEFAULT_NODES));
+      if (!Array.isArray(nodes) || nodes.length === 0) {
+        nodes = JSON.parse(JSON.stringify(DEFAULT_NODES));
       }
-    };
+    } catch (e) {
+      nodes = JSON.parse(JSON.stringify(DEFAULT_NODES));
+    }
+    selectedId = nodes[nodes.length - 1].id;
+    bindEvents();
+    renderAll();
+    setTimeout(fitToScreen, 50);
+  }
 
-    let nodes = {};
-    let selectedNodeId = 'n2';
-    let detailModalNodeId = null;
-    let isDetailEditMode = false;
+  function save() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(nodes));
+    } catch (e) {
+      showToast('保存容量の上限に近づいています。JSON書き出しを推奨します。', true);
+    }
+  }
 
-    let apiKey = localStorage.getItem(STORAGE_KEY_API) || '';
-    let modelId = localStorage.getItem(STORAGE_KEY_MODEL) || 'gemini-3.5-flash-lite';
-    let fallbackModelId = localStorage.getItem(STORAGE_KEY_FALLBACK) || 'gemini-3.5-flash';
-    let autoFallbackEnabled = localStorage.getItem(STORAGE_KEY_AUTO_FALLBACK) !== 'false';
+  function showToast(msg, isWarn = false) {
+    const el = document.getElementById('toast-msg');
+    el.textContent = msg;
+    el.className = `fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full text-xs font-bold shadow-xl transition-opacity ${
+      isWarn ? 'bg-amber-600 text-white' : 'bg-emerald-600 text-white'
+    }`;
+    el.classList.remove('hidden');
+    clearTimeout(el._timer);
+    el._timer = setTimeout(() => el.classList.add('hidden'), 2600);
+  }
 
-    let pendingAttachments = [];
+  function uid() {
+    return 'n_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+  }
 
-    let viewport = { x: 20, y: 30, scale: 0.92 };
-    let isLoading = false;
-    let isSheetExpanded = false;
-    let isMinimapVisible = true;
+  // 見出しや番号付きリストでMarkdownテキストを自動分割するパーサー
+  function parseMarkdownSections(rawText) {
+    const text = rawText.trim();
+    if (!text) return [];
 
-    let searchQuery = '';
-    let searchMatches = [];
-    let searchMatchIndex = -1;
+    // ### 見出し、## 見出し、または「1. **見出し**」形式の行で分割
+    const lines = text.split('\n');
+    const sections = [];
+    let currentTitle = '';
+    let currentLines = [];
 
-    function loadInitialData() {
-      try {
-        const savedNodes = localStorage.getItem(STORAGE_KEY_NODES);
-        const savedSel = localStorage.getItem(STORAGE_KEY_SELECTED);
-        if (savedNodes) {
-          nodes = JSON.parse(savedNodes);
-          Object.values(nodes).forEach(n => {
-            if (!n.title) n.title = extractAutoTitle(n.content, n.role);
+    const headingRegex = /^(?:#{1,4}\s+(.+)|(?:\d+\.|[\*\-])\s+\*\*(.+?)\*\*[：:]?\s*(.*))$/;
+
+    for (const line of lines) {
+      const m = line.trim().match(headingRegex);
+      if (m) {
+        if (currentTitle || currentLines.join('\n').trim()) {
+          sections.push({
+            title: currentTitle || makeAutoTitle(currentLines.join('\n')),
+            body: currentLines.join('\n').trim()
           });
-          selectedNodeId = (savedSel && nodes[savedSel]) ? savedSel : Object.keys(nodes)[0];
-        } else {
-          nodes = JSON.parse(JSON.stringify(defaultNodes));
-          selectedNodeId = 'n2';
         }
-      } catch (e) {
-        nodes = JSON.parse(JSON.stringify(defaultNodes));
-        selectedNodeId = 'n2';
+        currentTitle = (m[1] || m[2] || '').replace(/\*\*/g, '').trim();
+        currentLines = m[3] ? [m[3]] : [];
+      } else {
+        currentLines.push(line);
       }
     }
 
-    function saveData() {
-      try {
-        localStorage.setItem(STORAGE_KEY_NODES, JSON.stringify(nodes));
-        localStorage.setItem(STORAGE_KEY_SELECTED, selectedNodeId);
-      } catch (e) {
-        console.warn('localStorage quota warning, trimming old image blobs');
-        const cloned = JSON.parse(JSON.stringify(nodes));
-        const keys = Object.keys(cloned);
-        for (let i = 0; i < keys.length - 5; i++) {
-          if (cloned[keys[i]].attachments) {
-            cloned[keys[i]].attachments = cloned[keys[i]].attachments.map(a =>
-              a.kind === 'image' ? { name: a.name, mimeType: a.mimeType, kind: 'image', data: null } : a
-            );
-          }
-        }
-        try {
-          localStorage.setItem(STORAGE_KEY_NODES, JSON.stringify(cloned));
-        } catch (err) {
-          showToast('保存容量の上限に近づいています。JSON保存でバックアップしてください');
+    if (currentTitle || currentLines.join('\n').trim()) {
+      sections.push({
+        title: currentTitle || makeAutoTitle(currentLines.join('\n')),
+        body: currentLines.join('\n').trim()
+      });
+    }
+
+    // 分割結果が1つ以下、または空見出しばかりなら単一ノードとして返す
+    const valid = sections.filter(s => s.body.length > 0 || s.title.length > 0);
+    if (valid.length <= 1) {
+      return [{ title: makeAutoTitle(text), body: text }];
+    }
+    return valid;
+  }
+
+  function makeAutoTitle(text) {
+    const clean = text.replace(/[#*`>\-]/g, '').trim().split('\n')[0] || '無題メモ';
+    return clean.length > 26 ? clean.slice(0, 26) + '…' : clean;
+  }
+
+  // 祖先パスの取得
+  function getAncestry(nodeId) {
+    const path = [];
+    let curr = nodes.find(n => n.id === nodeId);
+    const visited = new Set();
+    while (curr && !visited.has(curr.id)) {
+      visited.add(curr.id);
+      path.unshift(curr);
+      curr = curr.parentId ? nodes.find(n => n.id === curr.parentId) : null;
+    }
+    return path;
+  }
+
+  // 子孫IDセットの取得
+  function getDescendantIds(rootId) {
+    const set = new Set([rootId]);
+    let added = true;
+    while (added) {
+      added = false;
+      for (const n of nodes) {
+        if (n.parentId && set.has(n.parentId) && !set.has(n.id)) {
+          set.add(n.id);
+          added = true;
         }
       }
-      updateBadges();
     }
+    return set;
+  }
 
-    function showToast(msg) {
-      const el = document.getElementById('toast-msg');
-      el.textContent = msg;
-      el.classList.remove('hidden');
-      clearTimeout(el._timer);
-      el._timer = setTimeout(() => el.classList.add('hidden'), 2600);
-    }
-
-    // ==========================================
-    // 2. ツリー探索・レイアウト計算
-    // ==========================================
-    function getAncestryPath(nodeId) {
-      const path = [];
-      const visited = new Set();
-      let curr = nodes[nodeId];
-      while (curr && !visited.has(curr.id)) {
-        visited.add(curr.id);
-        path.unshift(curr);
-        curr = curr.parentId ? nodes[curr.parentId] : null;
+  // コンパクト自動整列（ツリー階層レイアウト）
+  function autoLayout() {
+    const childrenMap = new Map();
+    const roots = [];
+    nodes.forEach(n => {
+      if (!n.parentId || !nodes.some(p => p.id === n.parentId)) {
+        roots.push(n);
+      } else {
+        if (!childrenMap.has(n.parentId)) childrenMap.set(n.parentId, []);
+        childrenMap.get(n.parentId).push(n);
       }
-      return path;
-    }
-
-    function getChildren(nodeId) {
-      return Object.values(nodes).filter(n => n.parentId === nodeId);
-    }
-
-    function getSubtreeIds(rootId) {
-      const result = [];
-      const stack = [rootId];
-      while (stack.length > 0) {
-        const id = stack.pop();
-        if (!nodes[id]) continue;
-        result.push(id);
-        getChildren(id).forEach(c => stack.push(c.id));
-      }
-      return result;
-    }
-
-    function applyCompactAutoLayout() {
-      const roots = Object.values(nodes).filter(n => !n.parentId || !nodes[n.parentId]);
-      const COLS_PER_ROW = 6;
-      const X_GAP = 335;
-      const Y_GAP = 220;
-      const ROW_BLOCK_GAP = 240;
-
-      let globalYOffset = 60;
-
-      roots.forEach(root => {
-        const isLinearChain = (() => {
-          let curr = root;
-          let count = 0;
-          while (curr) {
-            count++;
-            const ch = getChildren(curr.id);
-            if (ch.length > 1) return false;
-            curr = ch[0] || null;
-          }
-          return count > COLS_PER_ROW;
-        })();
-
-        if (isLinearChain) {
-          let curr = root;
-          let idx = 0;
-          let maxRowUsed = 0;
-          while (curr) {
-            const row = Math.floor(idx / COLS_PER_ROW);
-            const colInRow = idx % COLS_PER_ROW;
-            const col = (row % 2 === 0) ? colInRow : (COLS_PER_ROW - 1 - colInRow);
-            curr.x = 60 + col * X_GAP;
-            curr.y = globalYOffset + row * Y_GAP;
-            maxRowUsed = row;
-            idx++;
-            curr = getChildren(curr.id)[0] || null;
-          }
-          globalYOffset += (maxRowUsed + 1) * Y_GAP + 140;
-        } else {
-          let leafCounter = 0;
-          function layoutSubtree(node, depth) {
-            const children = getChildren(node.id);
-            const wrappedDepth = depth % COLS_PER_ROW;
-            const wrapBand = Math.floor(depth / COLS_PER_ROW);
-            node.x = 60 + wrappedDepth * X_GAP;
-
-            if (children.length === 0) {
-              node.y = globalYOffset + leafCounter * Y_GAP + wrapBand * ROW_BLOCK_GAP;
-              leafCounter++;
-            } else {
-              children.forEach(child => layoutSubtree(child, depth + 1));
-              const firstY = children[0].y;
-              const lastY = children[children.length - 1].y;
-              node.y = (firstY + lastY) / 2;
-            }
-          }
-          layoutSubtree(root, 0);
-          const allY = Object.values(nodes).map(n => n.y);
-          globalYOffset = Math.max(...allY, globalYOffset) + Y_GAP + 80;
-        }
-      });
-
-      saveData();
-      renderAll();
-    }
-
-    // ==========================================
-    // 3. キャンバス座標・広域ズーム・全体フィット
-    // ==========================================
-    const viewportEl = document.getElementById('canvas-viewport');
-    const worldEl = document.getElementById('canvas-world');
-    const zoomLabelEl = document.getElementById('zoom-level-label');
-
-    function updateTransform() {
-      worldEl.style.transform = `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.scale})`;
-      viewportEl.style.backgroundPosition = `${viewport.x}px ${viewport.y}px`;
-      const gridSize = Math.max(8, 24 * viewport.scale);
-      viewportEl.style.backgroundSize = `${gridSize}px ${gridSize}px`;
-      zoomLabelEl.textContent = `${Math.round(viewport.scale * 100)}%`;
-      renderMinimap();
-    }
-
-    function zoomAt(factor, centerX, centerY) {
-      const rect = viewportEl.getBoundingClientRect();
-      const cx = centerX !== undefined ? centerX : rect.width / 2;
-      const cy = centerY !== undefined ? centerY : rect.height / 2;
-
-      const newScale = Math.min(Math.max(viewport.scale * factor, MIN_SCALE), MAX_SCALE);
-      const scaleRatio = newScale / viewport.scale;
-
-      viewport.x = cx - (cx - viewport.x) * scaleRatio;
-      viewport.y = cy - (cy - viewport.y) * scaleRatio;
-      viewport.scale = newScale;
-      updateTransform();
-    }
-
-    function centerOnNode(nodeId, targetScale = null) {
-      const node = nodes[nodeId];
-      if (!node) return;
-      const rect = viewportEl.getBoundingClientRect();
-      const sheetHeight = window.innerWidth < 1024 ? (isSheetExpanded ? rect.height * 0.52 : 122) : 0;
-      const visibleH = Math.max(180, rect.height - sheetHeight);
-
-      if (targetScale !== null) {
-        viewport.scale = Math.min(Math.max(targetScale, MIN_SCALE), MAX_SCALE);
-      }
-      viewport.x = (rect.width / 2) - (node.x + CARD_WIDTH / 2) * viewport.scale;
-      viewport.y = (visibleH / 2) - (node.y + CARD_HEIGHT / 2) * viewport.scale;
-      updateTransform();
-    }
-
-    function fitAllNodesToView() {
-      const list = Object.values(nodes);
-      if (list.length === 0) return;
-
-      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-      list.forEach(n => {
-        if (n.x < minX) minX = n.x;
-        if (n.y < minY) minY = n.y;
-        if (n.x + CARD_WIDTH > maxX) maxX = n.x + CARD_WIDTH;
-        if (n.y + CARD_HEIGHT > maxY) maxY = n.y + CARD_HEIGHT;
-      });
-
-      const rect = viewportEl.getBoundingClientRect();
-      const sheetHeight = window.innerWidth < 1024 ? 135 : 20;
-      const availW = Math.max(200, rect.width - 48);
-      const availH = Math.max(200, rect.height - sheetHeight - 48);
-
-      const contentW = Math.max(100, maxX - minX);
-      const contentH = Math.max(100, maxY - minY);
-
-      const fitScale = Math.min(availW / contentW, availH / contentH, 1.0);
-      viewport.scale = Math.max(MIN_SCALE, fitScale);
-
-      const centerX = (minX + maxX) / 2;
-      const centerY = (minY + maxY) / 2;
-      viewport.x = (rect.width / 2) - centerX * viewport.scale;
-      viewport.y = ((rect.height - sheetHeight) / 2) - centerY * viewport.scale;
-      updateTransform();
-    }
-
-    // ==========================================
-    // 4. リアルタイムミニマップ描画＆操作
-    // ==========================================
-    const minimapBox = document.getElementById('minimap-box');
-    const minimapCanvas = document.getElementById('minimap-canvas');
-    let minimapBounds = { minX: 0, minY: 0, scale: 0.1, offsetX: 0, offsetY: 0 };
-
-    function renderMinimap() {
-      if (!isMinimapVisible) return;
-      const list = Object.values(nodes);
-      const dpr = window.devicePixelRatio || 1;
-      const w = minimapBox.clientWidth;
-      const h = minimapBox.clientHeight;
-      if (w === 0 || h === 0) return;
-
-      minimapCanvas.width = w * dpr;
-      minimapCanvas.height = h * dpr;
-      const ctx = minimapCanvas.getContext('2d');
-      ctx.scale(dpr, dpr);
-      ctx.clearRect(0, 0, w, h);
-
-      if (list.length === 0) return;
-
-      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-      list.forEach(n => {
-        if (n.x < minX) minX = n.x;
-        if (n.y < minY) minY = n.y;
-        if (n.x + CARD_WIDTH > maxX) maxX = n.x + CARD_WIDTH;
-        if (n.y + CARD_HEIGHT > maxY) maxY = n.y + CARD_HEIGHT;
-      });
-
-      const pad = 120;
-      minX -= pad; minY -= pad; maxX += pad; maxY += pad;
-      const worldW = Math.max(400, maxX - minX);
-      const worldH = Math.max(300, maxY - minY);
-
-      const scale = Math.min(w / worldW, h / worldH);
-      const offsetX = (w - worldW * scale) / 2;
-      const offsetY = (h - worldH * scale) / 2;
-      minimapBounds = { minX, minY, scale, offsetX, offsetY };
-
-      const activeIds = new Set(getAncestryPath(selectedNodeId).map(n => n.id));
-      const searchSet = new Set(searchMatches);
-
-      ctx.strokeStyle = 'rgba(100, 116, 139, 0.45)';
-      ctx.lineWidth = 1;
-      list.forEach(n => {
-        if (!n.parentId || !nodes[n.parentId]) return;
-        const p = nodes[n.parentId];
-        ctx.beginPath();
-        ctx.moveTo(offsetX + (p.x + CARD_WIDTH / 2 - minX) * scale, offsetY + (p.y + CARD_HEIGHT / 2 - minY) * scale);
-        ctx.lineTo(offsetX + (n.x + CARD_WIDTH / 2 - minX) * scale, offsetY + (n.y + CARD_HEIGHT / 2 - minY) * scale);
-        ctx.stroke();
-      });
-
-      list.forEach(n => {
-        const nx = offsetX + (n.x - minX) * scale;
-        const ny = offsetY + (n.y - minY) * scale;
-        const nw = Math.max(3, CARD_WIDTH * scale);
-        const nh = Math.max(2.5, CARD_HEIGHT * scale);
-
-        if (n.id === selectedNodeId) {
-          ctx.fillStyle = '#22d3ee';
-        } else if (searchSet.has(n.id)) {
-          ctx.fillStyle = '#f59e0b';
-        } else if (activeIds.has(n.id)) {
-          ctx.fillStyle = '#34d399';
-        } else {
-          ctx.fillStyle = n.role === 'user' ? '#38bdf8' : '#818cf8';
-        }
-        ctx.fillRect(nx, ny, nw, nh);
-      });
-
-      const vRect = viewportEl.getBoundingClientRect();
-      const viewWorldX = -viewport.x / viewport.scale;
-      const viewWorldY = -viewport.y / viewport.scale;
-      const viewWorldW = vRect.width / viewport.scale;
-      const viewWorldH = vRect.height / viewport.scale;
-
-      const rx = offsetX + (viewWorldX - minX) * scale;
-      const ry = offsetY + (viewWorldY - minY) * scale;
-      const rw = viewWorldW * scale;
-      const rh = viewWorldH * scale;
-
-      ctx.strokeStyle = 'rgba(34, 211, 238, 0.9)';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(rx, ry, rw, rh);
-      ctx.fillStyle = 'rgba(34, 211, 238, 0.12)';
-      ctx.fillRect(rx, ry, rw, rh);
-    }
-
-    function panFromMinimap(clientX, clientY) {
-      const rect = minimapBox.getBoundingClientRect();
-      const mx = clientX - rect.left;
-      const my = clientY - rect.top;
-      const { minX, minY, scale, offsetX, offsetY } = minimapBounds;
-      if (!scale) return;
-
-      const targetWorldX = minX + (mx - offsetX) / scale;
-      const targetWorldY = minY + (my - offsetY) / scale;
-      const vRect = viewportEl.getBoundingClientRect();
-      viewport.x = (vRect.width / 2) - targetWorldX * viewport.scale;
-      viewport.y = (vRect.height / 2) - targetWorldY * viewport.scale;
-      updateTransform();
-    }
-
-    let isMinimapDragging = false;
-    minimapBox.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      isMinimapDragging = true;
-      panFromMinimap(e.clientX, e.clientY);
     });
+
+    let currentY = 60;
+    const X_GAP = 350;
+    const Y_GAP = 185;
+
+    function layoutSubtree(node, depth) {
+      const kids = childrenMap.get(node.id) || [];
+      node.x = 60 + depth * X_GAP;
+      if (kids.length === 0) {
+        node.y = currentY;
+        currentY += Y_GAP;
+        return node.y;
+      }
+      const childYs = kids.map(k => layoutSubtree(k, depth + 1));
+      node.y = (childYs[0] + childYs[childYs.length - 1]) / 2;
+      return node.y;
+    }
+
+    roots.forEach(r => {
+      layoutSubtree(r, 0);
+      currentY += 60;
+    });
+
+    save();
+    renderAll();
+    showToast('ツリーを自動整列しました');
+  }
+
+  // 全体表示フィット
+  function fitToScreen() {
+    if (nodes.length === 0) return;
+    const vp = document.getElementById('canvas-viewport');
+    const rect = vp.getBoundingClientRect();
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    nodes.forEach(n => {
+      minX = Math.min(minX, n.x);
+      minY = Math.min(minY, n.y);
+      maxX = Math.max(maxX, n.x + NODE_W);
+      maxY = Math.max(maxY, n.y + NODE_H);
+    });
+    const pad = 60;
+    const contentW = Math.max(maxX - minX + pad * 2, 300);
+    const contentH = Math.max(maxY - minY + pad * 2, 300);
+    const scale = Math.min(Math.max(Math.min(rect.width / contentW, rect.height / contentH), 0.1), 1.2);
+    view.scale = scale;
+    view.x = (rect.width - (maxX - minX) * scale) / 2 - minX * scale;
+    view.y = (rect.height - (maxY - minY) * scale) / 2 - minY * scale;
+    applyTransform();
+  }
+
+  function centerOnNode(node) {
+    if (!node) return;
+    const vp = document.getElementById('canvas-viewport');
+    const rect = vp.getBoundingClientRect();
+    view.x = rect.width / 2 - (node.x + NODE_W / 2) * view.scale;
+    view.y = rect.height / 2 - (node.y + NODE_H / 2) * view.scale;
+    applyTransform();
+  }
+
+  function applyTransform() {
+    const world = document.getElementById('canvas-world');
+    world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+    document.getElementById('zoom-level-label').textContent = Math.round(view.scale * 100) + '%';
+    drawMinimap();
+  }
+
+  // 全体描画
+  function renderAll() {
+    document.getElementById('node-count-badge').textContent = `${nodes.length}件`;
+    const ancestry = selectedId ? getAncestry(selectedId) : [];
+    const ancestorIds = new Set(ancestry.map(n => n.id));
+    const hitSet = new Set(searchHits);
+
+    renderEdges(ancestorIds);
+    renderNodes(ancestorIds, hitSet);
+    renderAncestrySidebar(ancestry);
+    applyTransform();
+  }
+
+  function renderEdges(ancestorIds) {
+    const svg = document.getElementById('edges-layer');
+    let html = '';
+    nodes.forEach(n => {
+      if (!n.parentId) return;
+      const p = nodes.find(item => item.id === n.parentId);
+      if (!p) return;
+
+      const x1 = p.x + NODE_W;
+      const y1 = p.y + NODE_H / 2;
+      const x2 = n.x;
+      const y2 = n.y + NODE_H / 2;
+      const dx = Math.max(Math.abs(x2 - x1) * 0.5, 50);
+
+      const isActivePath = ancestorIds.has(p.id) && ancestorIds.has(n.id);
+      const stroke = isActivePath ? '#22d3ee' : '#334155';
+      const width = isActivePath ? 3 : 2;
+      const cls = isActivePath ? 'edge-active' : '';
+
+      html += `<path d="M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}" fill="none" stroke="${stroke}" stroke-width="${width}" class="${cls}" />`;
+    });
+    svg.innerHTML = html;
+  }
+
+  function renderNodes(ancestorIds, hitSet) {
+    const layer = document.getElementById('nodes-layer');
+    layer.innerHTML = '';
+
+    nodes.forEach(n => {
+      const isSelected = n.id === selectedId;
+      const isAncestor = !isSelected && ancestorIds.has(n.id);
+      const isHit = hitSet.has(n.id);
+      const isAI = n.role === 'ai';
+
+      let stateClass = 'node-default';
+      if (isSelected) stateClass = 'node-selected';
+      else if (isHit) stateClass = 'node-search-hit';
+      else if (isAncestor) stateClass = 'node-ancestor';
+      else if (selectedId) stateClass = 'node-dimmed';
+
+      const card = document.createElement('div');
+      card.style.cssText = `position:absolute; left:${n.x}px; top:${n.y}px; width:${NODE_W}px; height:${NODE_H}px;`;
+      card.className = `node-card ${stateClass} rounded-2xl border ${
+        isAI ? 'bg-slate-900/95 border-emerald-500/40' : 'bg-slate-900/95 border-sky-500/45'
+      } p-3 flex flex-col justify-between cursor-pointer`;
+
+      card.innerHTML = `
+        <div class="flex items-center justify-between gap-1.5 border-b border-slate-800/90 pb-1.5 shrink-0">
+          <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${
+            isAI ? 'bg-emerald-500/20 text-emerald-300' : 'bg-sky-500/20 text-sky-300'
+          }">${isAI ? 'Gemini' : '質問・メモ'}</span>
+          <span class="text-[11px] font-bold text-slate-100 truncate flex-1">${escapeHtml(n.title || '無題')}</span>
+          <button type="button" data-open-id="${n.id}" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-cyan-600 hover:text-slate-950 text-[10px] text-cyan-300 font-bold shrink-0">拡大</button>
+        </div>
+        <div class="text-[11px] text-slate-300 leading-relaxed line-clamp-4 overflow-hidden my-1 break-words">${escapeHtml(n.body)}</div>
+        <div class="flex items-center justify-between text-[10px] text-slate-500 pt-1 border-t border-slate-800/60 shrink-0">
+          <span>${isSelected ? '● 選択中（ここから追加）' : 'タップで選択'}</span>
+          <button type="button" data-branch-id="${n.id}" class="text-emerald-400 hover:underline font-semibold">+ 分岐</button>
+        </div>
+      `;
+
+      // ノード選択＆ドラッグ移動
+      card.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('button')) return;
+        e.stopPropagation();
+        selectNode(n.id);
+        dragNode = n;
+        dragOffset.x = (e.clientX - view.x) / view.scale - n.x;
+        dragOffset.y = (e.clientY - view.y) / view.scale - n.y;
+      });
+
+      card.querySelector('[data-open-id]').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openDetailModal(n.id, false);
+      });
+
+      card.querySelector('[data-branch-id]').addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectNode(n.id);
+        document.getElementById('paste-input').focus();
+        showToast(`「${n.title}」からの分岐先として入力待機中`);
+      });
+
+      layer.appendChild(card);
+    });
+  }
+
+  function renderAncestrySidebar(ancestry) {
+    const list = document.getElementById('ancestry-list');
+    const meta = document.getElementById('selected-node-meta');
+    if (ancestry.length === 0) {
+      meta.textContent = 'ノード未選択（新規テーマとして追加されます）';
+      list.innerHTML = '<p class="text-xs text-slate-500 text-center py-8">ノードを選択すると、起点からの文脈パスが表示されます。</p>';
+      return;
+    }
+
+    const current = ancestry[ancestry.length - 1];
+    meta.textContent = `深さ ${ancestry.length} | ${current.title}`;
+
+    list.innerHTML = ancestry.map((item, idx) => {
+      const isAI = item.role === 'ai';
+      const isLast = idx === ancestry.length - 1;
+      return `
+        <div data-jump-id="${item.id}" class="p-3 rounded-2xl border cursor-pointer transition ${
+          isLast ? 'bg-slate-800/90 border-cyan-500/70' : 'bg-slate-950/70 border-slate-800 hover:border-slate-700'
+        }">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${
+              isAI ? 'bg-emerald-500/20 text-emerald-300' : 'bg-sky-500/20 text-sky-300'
+            }">#${idx + 1} ${isAI ? 'Gemini' : '質問・メモ'}</span>
+            <span class="text-[11px] font-bold text-cyan-200 truncate flex-1">${escapeHtml(item.title)}</span>
+          </div>
+          <p class="text-xs text-slate-300 whitespace-pre-wrap line-clamp-4 leading-relaxed">${escapeHtml(item.body)}</p>
+        </div>
+      `;
+    }).join('');
+
+    list.querySelectorAll('[data-jump-id]').forEach(el => {
+      el.addEventListener('click', () => {
+        const id = el.getAttribute('data-jump-id');
+        openDetailModal(id, false);
+      });
+    });
+    list.scrollTop = list.scrollHeight;
+  }
+
+  function selectNode(id) {
+    selectedId = id;
+    renderAll();
+  }
+
+  // ミニマップ描画
+  function drawMinimap() {
+    if (!minimapVisible) return;
+    const canvas = document.getElementById('minimap-canvas');
+    const ctx = canvas.getContext('2d');
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = rect.width * window.devicePixelRatio;
+    canvas.height = rect.height * window.devicePixelRatio;
+    ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+    ctx.clearRect(0, 0, rect.width, rect.height);
+
+    if (nodes.length === 0) return;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    nodes.forEach(n => {
+      minX = Math.min(minX, n.x);
+      minY = Math.min(minY, n.y);
+      maxX = Math.max(maxX, n.x + NODE_W);
+      maxY = Math.max(maxY, n.y + NODE_H);
+    });
+    const pad = 120;
+    minX -= pad; minY -= pad; maxX += pad; maxY += pad;
+    const scale = Math.min(rect.width / (maxX - minX), rect.height / (maxY - minY));
+
+    nodes.forEach(n => {
+      const mx = (n.x - minX) * scale;
+      const my = (n.y - minY) * scale;
+      const mw = Math.max(NODE_W * scale, 4);
+      const mh = Math.max(NODE_H * scale, 3);
+      ctx.fillStyle = n.id === selectedId ? '#22d3ee' : (n.role === 'ai' ? '#10b981' : '#38bdf8');
+      ctx.fillRect(mx, my, mw, mh);
+    });
+
+    // 現在表示枠
+    const vp = document.getElementById('canvas-viewport').getBoundingClientRect();
+    const vx = (-view.x / view.scale - minX) * scale;
+    const vy = (-view.y / view.scale - minY) * scale;
+    const vw = (vp.width / view.scale) * scale;
+    const vh = (vp.height / view.scale) * scale;
+    ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(vx, vy, vw, vh);
+  }
+
+  // 詳細・編集モーダル制御
+  function openDetailModal(id, editMode) {
+    const n = nodes.find(item => item.id === id);
+    if (!n) return;
+    detailNodeId = id;
+    isEditMode = editMode;
+
+    const badge = document.getElementById('detail-role-badge');
+    badge.textContent = n.role === 'ai' ? 'Gemini' : '質問・メモ';
+    badge.className = `text-[11px] font-bold px-2 py-0.5 rounded-lg shrink-0 ${
+      n.role === 'ai' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-sky-500/20 text-sky-300'
+    }`;
+
+    document.getElementById('detail-view-title').textContent = n.title;
+    document.getElementById('detail-view-body').textContent = n.body;
+    document.getElementById('detail-edit-title').value = n.title;
+    document.getElementById('detail-edit-body').value = n.body;
+
+    updateModalModeUI();
+    document.getElementById('node-detail-modal').classList.remove('hidden');
+    document.getElementById('node-detail-modal').classList.add('flex');
+  }
+
+  function updateModalModeUI() {
+    document.getElementById('detail-view-pane').classList.toggle('hidden', isEditMode);
+    document.getElementById('detail-edit-pane').classList.toggle('hidden', !isEditMode);
+    document.getElementById('btn-detail-save').classList.toggle('hidden', !isEditMode);
+    document.getElementById('btn-detail-mode-toggle').textContent = isEditMode ? '閲覧へ戻す' : '編集';
+  }
+
+  function closeDetailModal() {
+    document.getElementById('node-detail-modal').classList.add('hidden');
+    document.getElementById('node-detail-modal').classList.remove('flex');
+    detailNodeId = null;
+  }
+
+  // イベントバインド
+  function bindEvents() {
+    const vp = document.getElementById('canvas-viewport');
+
+    // キャンバスパン移動
+    vp.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.node-card')) return;
+      isPanning = true;
+      panStart.x = e.clientX - view.x;
+      panStart.y = e.clientY - view.y;
+    });
+
     window.addEventListener('pointermove', (e) => {
-      if (isMinimapDragging) panFromMinimap(e.clientX, e.clientY);
+      if (dragNode) {
+        dragNode.x = (e.clientX - view.x) / view.scale - dragOffset.x;
+        dragNode.y = (e.clientY - view.y) / view.scale - dragOffset.y;
+        renderAll();
+      } else if (isPanning) {
+        view.x = e.clientX - panStart.x;
+        view.y = e.clientY - panStart.y;
+        applyTransform();
+      }
     });
+
     window.addEventListener('pointerup', () => {
-      isMinimapDragging = false;
-    });
-
-    // ==========================================
-    // 5. 添付ファイル処理（画像自動リサイズ・PDF・テキスト）
-    // ==========================================
-    const fileInputEl = document.getElementById('file-input');
-    const attachmentPreviewBar = document.getElementById('attachment-preview-bar');
-
-    document.getElementById('btn-attach-file').addEventListener('click', () => {
-      fileInputEl.click();
-    });
-
-    function compressImageFile(file) {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = (e) => {
-          const img = new Image();
-          img.onload = () => {
-            const MAX_DIM = 1400;
-            let w = img.width;
-            let h = img.height;
-            if (w > MAX_DIM || h > MAX_DIM) {
-              if (w > h) {
-                h = Math.round(h * (MAX_DIM / w));
-                w = MAX_DIM;
-              } else {
-                w = Math.round(w * (MAX_DIM / h));
-                h = MAX_DIM;
-              }
-            }
-            const canvas = document.createElement('canvas');
-            canvas.width = w;
-            canvas.height = h;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, w, h);
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
-            const base64 = dataUrl.split(',')[1];
-            resolve({
-              name: file.name,
-              mimeType: 'image/jpeg',
-              kind: 'image',
-              data: base64,
-              previewUrl: dataUrl
-            });
-          };
-          img.onerror = reject;
-          img.src = e.target.result;
-        };
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
-    }
-
-    function readBinaryAsBase64(file) {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const result = reader.result;
-          const base64 = result.split(',')[1];
-          resolve(base64);
-        };
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
-    }
-
-    function readTextFile(file) {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = reject;
-        reader.readAsText(file);
-      });
-    }
-
-    fileInputEl.addEventListener('change', async (e) => {
-      const files = Array.from(e.target.files || []);
-      if (files.length === 0) return;
-
-      for (const file of files) {
-        try {
-          if (file.type.startsWith('image/')) {
-            const item = await compressImageFile(file);
-            pendingAttachments.push(item);
-          } else if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
-            if (file.size > 15 * 1024 * 1024) {
-              showToast('PDFは15MB以下にしてください');
-              continue;
-            }
-            const base64 = await readBinaryAsBase64(file);
-            pendingAttachments.push({
-              name: file.name,
-              mimeType: 'application/pdf',
-              kind: 'pdf',
-              data: base64
-            });
-          } else {
-            const text = await readTextFile(file);
-            pendingAttachments.push({
-              name: file.name,
-              mimeType: file.type || 'text/plain',
-              kind: 'text',
-              data: text.slice(0, 60000)
-            });
-          }
-        } catch (err) {
-          showToast(`ファイル読込エラー: ${file.name}`);
-        }
+      if (dragNode) {
+        save();
+        dragNode = null;
       }
-      fileInputEl.value = '';
-      renderAttachmentPreview();
+      isPanning = false;
     });
 
-    function renderAttachmentPreview() {
-      if (pendingAttachments.length === 0) {
-        attachmentPreviewBar.classList.add('hidden');
-        attachmentPreviewBar.innerHTML = '';
-        return;
-      }
-      attachmentPreviewBar.classList.remove('hidden');
-      attachmentPreviewBar.innerHTML = '';
-
-      pendingAttachments.forEach((att, idx) => {
-        const chip = document.createElement('div');
-        chip.className = 'flex items-center gap-1.5 bg-slate-900 border border-cyan-500/40 rounded-xl px-2 py-1 text-[11px] text-slate-200 shrink-0';
-
-        if (att.kind === 'image' && att.previewUrl) {
-          const img = document.createElement('img');
-          img.src = att.previewUrl;
-          img.className = 'w-6 h-6 rounded object-cover';
-          chip.appendChild(img);
-        } else {
-          const icon = document.createElement('span');
-          icon.textContent = att.kind === 'pdf' ? '📄' : '📝';
-          chip.appendChild(icon);
-        }
-
-        const nameSpan = document.createElement('span');
-        nameSpan.className = 'max-w-[110px] truncate';
-        nameSpan.textContent = att.name;
-        chip.appendChild(nameSpan);
-
-        const rmBtn = document.createElement('button');
-        rmBtn.type = 'button';
-        rmBtn.className = 'text-slate-400 hover:text-rose-400 font-bold ml-1';
-        rmBtn.textContent = '×';
-        rmBtn.onclick = () => {
-          pendingAttachments.splice(idx, 1);
-          renderAttachmentPreview();
-        };
-        chip.appendChild(rmBtn);
-
-        attachmentPreviewBar.appendChild(chip);
-      });
-    }
-
-    // ==========================================
-    // 6. マップノード＆ベジェ曲線描画
-    // ==========================================
-    const edgesLayer = document.getElementById('edges-layer');
-    const nodesLayer = document.getElementById('nodes-layer');
-
-    function renderAll() {
-      const ancestry = getAncestryPath(selectedNodeId);
-      const activeIds = new Set(ancestry.map(n => n.id));
-      const searchSet = new Set(searchMatches);
-
-      edgesLayer.innerHTML = '';
-      Object.values(nodes).forEach(node => {
-        if (!node.parentId || !nodes[node.parentId]) return;
-        const parent = nodes[node.parentId];
-
-        const startX = parent.x + CARD_WIDTH;
-        const startY = parent.y + CARD_HEIGHT / 2;
-        const endX = node.x;
-        const endY = node.y + CARD_HEIGHT / 2;
-
-        const dx = Math.abs(endX - startX);
-        const cpOffset = Math.max(dx * 0.45, 55);
-        const d = `M ${startX} ${startY} C ${startX + cpOffset} ${startY}, ${endX - cpOffset} ${endY}, ${endX} ${endY}`;
-
-        const isActiveEdge = activeIds.has(node.id) && activeIds.has(parent.id);
-        const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        pathEl.setAttribute('d', d);
-        pathEl.setAttribute('fill', 'none');
-        pathEl.setAttribute('stroke', isActiveEdge ? '#22d3ee' : '#334155');
-        pathEl.setAttribute('stroke-width', isActiveEdge ? '3' : '2');
-        if (isActiveEdge) pathEl.classList.add('edge-active');
-        edgesLayer.appendChild(pathEl);
-      });
-
-      nodesLayer.innerHTML = '';
-      Object.values(nodes).forEach(node => {
-        const isSelected = node.id === selectedNodeId;
-        const isAncestor = !isSelected && activeIds.has(node.id);
-        const isUser = node.role === 'user';
-        const isSearchHit = searchSet.has(node.id);
-        const childCount = getChildren(node.id).length;
-
-        const card = document.createElement('div');
-        card.id = `node-card-${node.id}`;
-        card.style.left = `${node.x}px`;
-        card.style.top = `${node.y}px`;
-        card.style.width = `${CARD_WIDTH}px`;
-        card.style.height = `${CARD_HEIGHT}px`;
-
-        let stateClass = isSelected ? 'node-selected' : (isAncestor ? 'node-ancestor' : 'node-default node-dimmed');
-        if (isSearchHit) stateClass += ' node-search-hit';
-
-        const borderClass = isSelected
-          ? 'border-cyan-400'
-          : (isAncestor ? 'border-emerald-400/75' : (isUser ? 'border-sky-500/40' : 'border-indigo-500/40'));
-
-        const bgClass = isUser ? 'bg-slate-900/95' : 'bg-slate-950/95';
-
-        card.className = `node-card absolute rounded-2xl border ${borderClass} ${bgClass} ${stateClass} p-3 flex flex-col justify-between cursor-pointer select-none`;
-
-        const roleBadge = isUser
-          ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300">あなた</span>`
-          : `<span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-500/25 text-indigo-300">AI</span>`;
-
-        const branchBadge = childCount > 1
-          ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">分岐×${childCount}</span>`
-          : '';
-
-        const attCount = (node.attachments && node.attachments.length) ? node.attachments.length : 0;
-        const attBadge = attCount > 0
-          ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300">📎${attCount}</span>`
-          : '';
-
-        const truncBadge = node.truncated
-          ? `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-300">続き有</span>`
-          : '';
-
-        const titleText = escapeHtml(node.title || extractAutoTitle(node.content, node.role));
-        const bodyText = escapeHtml(node.content);
-
-        card.innerHTML = `
-          <div class="flex items-center justify-between gap-1 pb-1.5 border-b border-slate-800/80 shrink-0">
-            <div class="flex items-center gap-1.5 min-w-0">
-              ${roleBadge}
-              <span class="text-[11px] font-bold text-slate-200 truncate">${titleText}</span>
-            </div>
-            <div class="flex items-center gap-1 shrink-0">
-              ${attBadge}
-              ${truncBadge}
-              ${branchBadge}
-            </div>
-          </div>
-
-          <div class="node-body-scroll text-xs text-slate-300 leading-relaxed overflow-y-auto my-1.5 pr-1 flex-1 custom-scroll whitespace-pre-wrap break-words">${bodyText}</div>
-
-          <div class="flex items-center justify-between pt-1.5 border-t border-slate-800/60 text-[11px] shrink-0">
-            <button type="button" class="btn-card-expand px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 font-semibold border border-slate-700/80 transition">
-              🔍 拡大・編集
-            </button>
-            <span class="text-emerald-400 font-bold hover:text-emerald-300">+ 分岐</span>
-          </div>
-        `;
-
-        const bodyScrollEl = card.querySelector('.node-body-scroll');
-        bodyScrollEl.addEventListener('pointerdown', (e) => {
-          if (selectedNodeId === node.id) {
-            e.stopPropagation();
-          }
-        });
-
-        card.querySelector('.btn-card-expand').addEventListener('click', (e) => {
-          e.stopPropagation();
-          selectNode(node.id, false);
-          openNodeDetailModal(node.id, false);
-        });
-
-        card.addEventListener('dblclick', (e) => {
-          e.stopPropagation();
-          selectNode(node.id, false);
-          openNodeDetailModal(node.id, false);
-        });
-
-        setupNodeDragAndTap(card, node);
-        nodesLayer.appendChild(card);
-      });
-
-      renderAncestryPanel(ancestry);
-      updateBadges();
-      renderMinimap();
-    }
-
-    // ==========================================
-    // 7. タッチ＆マウス操作（1本指パン / 2本指ピンチ）
-    // ==========================================
-    let activePointers = new Map();
-    let isPanning = false;
-    let panStart = { x: 0, y: 0 };
-    let initialPinchDist = null;
-
-    function getPinchDistance(p1, p2) {
-      return Math.hypot(p1.clientX - p2.clientX, p1.clientY - p2.clientY);
-    }
-
-    viewportEl.addEventListener('pointerdown', (e) => {
-      activePointers.set(e.pointerId, e);
-      if (activePointers.size === 1) {
-        isPanning = true;
-        panStart = { x: e.clientX - viewport.x, y: e.clientY - viewport.y };
-      } else if (activePointers.size === 2) {
-        isPanning = false;
-        const pts = Array.from(activePointers.values());
-        initialPinchDist = getPinchDistance(pts[0], pts[1]);
-      }
-    });
-
-    window.addEventListener('pointermove', (e) => {
-      if (!activePointers.has(e.pointerId)) return;
-      activePointers.set(e.pointerId, e);
-
-      if (activePointers.size === 2 && initialPinchDist) {
-        const pts = Array.from(activePointers.values());
-        const currentDist = getPinchDistance(pts[0], pts[1]);
-        const factor = currentDist / initialPinchDist;
-        const midX = (pts[0].clientX + pts[1].clientX) / 2;
-        const midY = (pts[0].clientY + pts[1].clientY) / 2;
-        zoomAt(factor, midX, midY);
-        initialPinchDist = currentDist;
-      } else if (activePointers.size === 1 && isPanning) {
-        viewport.x = e.clientX - panStart.x;
-        viewport.y = e.clientY - panStart.y;
-        updateTransform();
-      }
-    });
-
-    function clearPointer(e) {
-      activePointers.delete(e.pointerId);
-      if (activePointers.size < 2) initialPinchDist = null;
-      if (activePointers.size === 0) isPanning = false;
-    }
-    window.addEventListener('pointerup', clearPointer);
-    window.addEventListener('pointercancel', clearPointer);
-
-    viewportEl.addEventListener('wheel', (e) => {
+    // ホイールズーム
+    vp.addEventListener('wheel', (e) => {
       e.preventDefault();
-      const factor = e.deltaY < 0 ? 1.12 : 0.89;
-      zoomAt(factor, e.clientX, e.clientY);
+      const factor = e.deltaY < 0 ? 1.1 : 0.9;
+      const newScale = Math.min(Math.max(view.scale * factor, 0.05), 3.0);
+      const rect = vp.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      view.x = mx - (mx - view.x) * (newScale / view.scale);
+      view.y = my - (my - view.y) * (newScale / view.scale);
+      view.scale = newScale;
+      applyTransform();
     }, { passive: false });
 
-    function setupNodeDragAndTap(cardEl, node) {
-      let dragging = false;
-      let moved = false;
-      let startClient = { x: 0, y: 0 };
-      let startNodePos = { x: 0, y: 0 };
-
-      cardEl.addEventListener('pointerdown', (e) => {
-        if (activePointers.size >= 1) return;
-        e.stopPropagation();
-        dragging = true;
-        moved = false;
-        startClient = { x: e.clientX, y: e.clientY };
-        startNodePos = { x: node.x, y: node.y };
-        cardEl.setPointerCapture(e.pointerId);
-      });
-
-      cardEl.addEventListener('pointermove', (e) => {
-        if (!dragging) return;
-        const dx = (e.clientX - startClient.x) / viewport.scale;
-        const dy = (e.clientY - startClient.y) / viewport.scale;
-        if (Math.hypot(dx, dy) > 6) moved = true;
-        if (moved) {
-          node.x = startNodePos.x + dx;
-          node.y = startNodePos.y + dy;
-          cardEl.style.left = `${node.x}px`;
-          cardEl.style.top = `${node.y}px`;
-          updateConnectedEdgesOnly();
-          renderMinimap();
-        }
-      });
-
-      cardEl.addEventListener('pointerup', (e) => {
-        if (!dragging) return;
-        dragging = false;
-        cardEl.releasePointerCapture(e.pointerId);
-        if (moved) {
-          saveData();
-        } else {
-          selectNode(node.id, false);
-        }
-      });
-    }
-
-    function updateConnectedEdgesOnly() {
-      const ancestry = getAncestryPath(selectedNodeId);
-      const activeIds = new Set(ancestry.map(n => n.id));
-      edgesLayer.innerHTML = '';
-      Object.values(nodes).forEach(node => {
-        if (!node.parentId || !nodes[node.parentId]) return;
-        const parent = nodes[node.parentId];
-        const startX = parent.x + CARD_WIDTH;
-        const startY = parent.y + CARD_HEIGHT / 2;
-        const endX = node.x;
-        const endY = node.y + CARD_HEIGHT / 2;
-        const dx = Math.abs(endX - startX);
-        const cpOffset = Math.max(dx * 0.45, 55);
-        const d = `M ${startX} ${startY} C ${startX + cpOffset} ${startY}, ${endX - cpOffset} ${endY}, ${endX} ${endY}`;
-        const isActiveEdge = activeIds.has(node.id) && activeIds.has(parent.id);
-        const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        pathEl.setAttribute('d', d);
-        pathEl.setAttribute('fill', 'none');
-        pathEl.setAttribute('stroke', isActiveEdge ? '#22d3ee' : '#334155');
-        pathEl.setAttribute('stroke-width', isActiveEdge ? '3' : '2');
-        if (isActiveEdge) pathEl.classList.add('edge-active');
-        edgesLayer.appendChild(pathEl);
-      });
-    }
-
-    function selectNode(nodeId, shouldCenter = false) {
-      if (!nodes[nodeId]) return;
-      selectedNodeId = nodeId;
-      saveData();
-      renderAll();
-      if (shouldCenter) centerOnNode(nodeId);
-    }
-
-    // ==========================================
-    // 8. 拡大・固定閲覧＆編集・続き生成モーダル
-    // ==========================================
-    const detailModal = document.getElementById('node-detail-modal');
-    const detailViewPane = document.getElementById('detail-view-pane');
-    const detailEditPane = document.getElementById('detail-edit-pane');
-    const detailViewTitle = document.getElementById('detail-view-title');
-    const detailViewAttachments = document.getElementById('detail-view-attachments');
-    const detailViewBody = document.getElementById('detail-view-body');
-    const detailEditTitle = document.getElementById('detail-edit-title');
-    const detailEditBody = document.getElementById('detail-edit-body');
-    const btnDetailModeToggle = document.getElementById('btn-detail-mode-toggle');
-    const btnDetailSave = document.getElementById('btn-detail-save');
-    const btnDetailContinue = document.getElementById('btn-detail-continue');
-
-    function openNodeDetailModal(nodeId, startInEditMode = false) {
-      const node = nodes[nodeId];
-      if (!node) return;
-      detailModalNodeId = nodeId;
-
-      const isUser = node.role === 'user';
-      const ancestry = getAncestryPath(nodeId);
-      const roleBadge = document.getElementById('detail-role-badge');
-      roleBadge.textContent = isUser ? 'あなた' : 'AI応答';
-      roleBadge.className = isUser
-        ? 'text-[11px] font-bold px-2 py-0.5 rounded-lg bg-sky-500/20 text-sky-300 shrink-0'
-        : 'text-[11px] font-bold px-2 py-0.5 rounded-lg bg-indigo-500/25 text-indigo-300 shrink-0';
-
-      document.getElementById('detail-step-label').textContent = `ルートから ${ancestry.length} 手目`;
-      document.getElementById('detail-truncated-badge').classList.toggle('hidden', !node.truncated);
-
-      const title = node.title || extractAutoTitle(node.content, node.role);
-      detailViewTitle.textContent = title;
-      detailViewBody.textContent = node.content;
-      detailEditTitle.value = title;
-      detailEditBody.value = node.content;
-
-      if (node.attachments && node.attachments.length > 0) {
-        detailViewAttachments.classList.remove('hidden');
-        detailViewAttachments.innerHTML = '';
-        node.attachments.forEach(att => {
-          if (att.kind === 'image' && att.data) {
-            const img = document.createElement('img');
-            img.src = `data:${att.mimeType};base64,${att.data}`;
-            img.className = 'max-h-48 rounded-xl border border-slate-700 object-contain';
-            detailViewAttachments.appendChild(img);
-          } else {
-            const tag = document.createElement('span');
-            tag.className = 'px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-xs text-cyan-300';
-            tag.textContent = `${att.kind === 'pdf' ? '📄' : '📝'} ${att.name}`;
-            detailViewAttachments.appendChild(tag);
-          }
-        });
-      } else {
-        detailViewAttachments.classList.add('hidden');
-        detailViewAttachments.innerHTML = '';
-      }
-
-      setDetailEditMode(startInEditMode);
-      detailModal.classList.remove('hidden');
-      detailModal.classList.add('flex');
-    }
-
-    function setDetailEditMode(editMode) {
-      isDetailEditMode = editMode;
-      const node = nodes[detailModalNodeId];
-      if (editMode) {
-        detailViewPane.classList.add('hidden');
-        detailEditPane.classList.remove('hidden');
-        btnDetailModeToggle.textContent = '閲覧モードに戻る';
-        btnDetailSave.classList.remove('hidden');
-        btnDetailContinue.classList.add('hidden');
-        detailEditBody.focus();
-      } else {
-        detailEditPane.classList.add('hidden');
-        detailViewPane.classList.remove('hidden');
-        btnDetailModeToggle.textContent = '編集モード';
-        btnDetailSave.classList.add('hidden');
-        if (node && node.role === 'assistant') {
-          btnDetailContinue.classList.remove('hidden');
-        } else {
-          btnDetailContinue.classList.add('hidden');
-        }
-      }
-    }
-
-    function closeNodeDetailModal() {
-      detailModal.classList.add('hidden');
-      detailModal.classList.remove('flex');
-      detailModalNodeId = null;
-    }
-
-    btnDetailModeToggle.addEventListener('click', () => setDetailEditMode(!isDetailEditMode));
-    document.getElementById('btn-close-detail').addEventListener('click', closeNodeDetailModal);
-
-    document.getElementById('btn-detail-copy').addEventListener('click', async () => {
-      const node = nodes[detailModalNodeId];
-      if (!node) return;
-      try {
-        await navigator.clipboard.writeText(node.content);
-        showToast('本文をクリップボードにコピーしました');
-      } catch (e) {
-        showToast('コピーに失敗しました');
-      }
+    // ズームボタン
+    document.getElementById('btn-zoom-in').addEventListener('click', () => {
+      view.scale = Math.min(view.scale * 1.2, 3.0);
+      applyTransform();
     });
-
-    btnDetailSave.addEventListener('click', () => {
-      const node = nodes[detailModalNodeId];
-      if (!node) return;
-      const newBody = detailEditBody.value.trim();
-      if (!newBody) return;
-      node.title = detailEditTitle.value.trim() || extractAutoTitle(newBody, node.role);
-      node.content = newBody;
-      detailViewTitle.textContent = node.title;
-      detailViewBody.textContent = node.content;
-      saveData();
-      renderAll();
-      setDetailEditMode(false);
-      showToast('ノードの変更を保存しました');
+    document.getElementById('btn-zoom-out').addEventListener('click', () => {
+      view.scale = Math.max(view.scale * 0.8, 0.05);
+      applyTransform();
     });
+    document.getElementById('btn-fit-view').addEventListener('click', fitToScreen);
+    document.getElementById('btn-auto-layout').addEventListener('click', autoLayout);
 
-    document.getElementById('btn-detail-branch').addEventListener('click', () => {
-      const targetId = detailModalNodeId;
-      closeNodeDetailModal();
-      if (targetId && nodes[targetId]) {
-        selectNode(targetId, true);
-        const input = document.getElementById('reply-input');
-        input.focus();
-      }
-    });
-
-    btnDetailContinue.addEventListener('click', async () => {
-      const targetId = detailModalNodeId;
-      closeNodeDetailModal();
-      if (targetId && nodes[targetId]) {
-        await continueAiGeneration(targetId);
-      }
-    });
-
-    document.getElementById('btn-delete-single').addEventListener('click', () => {
-      const targetId = detailModalNodeId;
-      if (!targetId || !nodes[targetId]) return;
-      if (Object.keys(nodes).length <= 1) {
-        showToast('最後の1ノードは削除できません');
-        return;
-      }
-      const target = nodes[targetId];
-      const newParentId = target.parentId;
-      getChildren(targetId).forEach(child => {
-        child.parentId = newParentId;
-      });
-      delete nodes[targetId];
-      selectedNodeId = (newParentId && nodes[newParentId]) ? newParentId : Object.keys(nodes)[0];
-      saveData();
-      closeNodeDetailModal();
-      renderAll();
-      showToast('ノードを削除し、前後を繋ぎ直しました');
-    });
-
-    document.getElementById('btn-delete-subtree').addEventListener('click', () => {
-      const targetId = detailModalNodeId;
-      if (!targetId || !nodes[targetId]) return;
-      const toDelete = getSubtreeIds(targetId);
-      if (toDelete.length >= Object.keys(nodes).length) {
-        showToast('すべてのノードを削除することはできません');
-        return;
-      }
-      const fallbackId = nodes[targetId].parentId;
-      toDelete.forEach(id => delete nodes[id]);
-      selectedNodeId = (fallbackId && nodes[fallbackId]) ? fallbackId : Object.keys(nodes)[0];
-      saveData();
-      closeNodeDetailModal();
-      renderAll();
-      showToast(`${toDelete.length}件のノード（枝ごと）を削除しました`);
-    });
-
-    // ==========================================
-    // 9. キーワード検索＆ジャンプ機能
-    // ==========================================
-    const searchInput = document.getElementById('search-input');
-    const searchCounter = document.getElementById('search-counter');
-    const btnSearchPrev = document.getElementById('btn-search-prev');
-    const btnSearchNext = document.getElementById('btn-search-next');
-    const btnSearchClear = document.getElementById('btn-search-clear');
-
-    function runSearch(query) {
-      searchQuery = query.trim().toLowerCase();
-      if (!searchQuery) {
-        searchMatches = [];
-        searchMatchIndex = -1;
-        searchCounter.classList.add('hidden');
-        btnSearchPrev.classList.add('hidden');
-        btnSearchNext.classList.add('hidden');
-        btnSearchClear.classList.add('hidden');
-        renderAll();
-        return;
-      }
-
-      searchMatches = Object.values(nodes)
-        .filter(n =>
-          (n.content && n.content.toLowerCase().includes(searchQuery)) ||
-          (n.title && n.title.toLowerCase().includes(searchQuery))
-        )
-        .map(n => n.id);
-
-      btnSearchClear.classList.remove('hidden');
-      searchCounter.classList.remove('hidden');
-
-      if (searchMatches.length > 0) {
-        searchMatchIndex = 0;
-        btnSearchPrev.classList.remove('hidden');
-        btnSearchNext.classList.remove('hidden');
-        jumpToSearchMatch(0);
-      } else {
-        searchMatchIndex = -1;
-        searchCounter.textContent = '0件';
-        btnSearchPrev.classList.add('hidden');
-        btnSearchNext.classList.add('hidden');
-        renderAll();
-      }
-    }
-
-    function jumpToSearchMatch(index) {
-      if (searchMatches.length === 0) return;
-      searchMatchIndex = (index + searchMatches.length) % searchMatches.length;
-      searchCounter.textContent = `${searchMatchIndex + 1}/${searchMatches.length}`;
-      const targetId = searchMatches[searchMatchIndex];
-      selectedNodeId = targetId;
-      saveData();
-      renderAll();
-      const targetScale = viewport.scale < 0.55 ? 0.85 : viewport.scale;
-      centerOnNode(targetId, targetScale);
-    }
-
-    searchInput.addEventListener('input', (e) => runSearch(e.target.value));
-    btnSearchNext.addEventListener('click', () => jumpToSearchMatch(searchMatchIndex + 1));
-    btnSearchPrev.addEventListener('click', () => jumpToSearchMatch(searchMatchIndex - 1));
-    btnSearchClear.addEventListener('click', () => {
-      searchInput.value = '';
-      runSearch('');
-    });
-
-    // ==========================================
-    // 10. 文脈ドロワー＆チャットシート開閉
-    // ==========================================
-    const chatSheet = document.getElementById('chat-sheet');
-    const ancestryListEl = document.getElementById('ancestry-list');
-    const btnToggleSheet = document.getElementById('btn-toggle-sheet');
-
-    function setSheetExpanded(expand) {
-      isSheetExpanded = expand;
-      if (window.innerWidth >= 1024) return;
-      if (expand) {
-        chatSheet.style.height = '65dvh';
-        ancestryListEl.classList.remove('hidden');
-        btnToggleSheet.textContent = 'マップに戻る ▼';
-      } else {
-        chatSheet.style.height = '122px';
-        ancestryListEl.classList.add('hidden');
-        btnToggleSheet.textContent = '履歴を開く ▲';
-      }
-    }
-
-    document.getElementById('sheet-toggle-header').addEventListener('click', () => {
-      if (window.innerWidth < 1024) setSheetExpanded(!isSheetExpanded);
-    });
-
-    function renderAncestryPanel(ancestry) {
-      const selectedNode = nodes[selectedNodeId];
-      const metaEl = document.getElementById('selected-node-meta');
-      if (selectedNode) {
-        const who = selectedNode.role === 'user' ? 'あなた' : 'AI';
-        metaEl.textContent = `選択中: ${who}（深さ ${ancestry.length} 手目）`;
-      }
-
-      ancestryListEl.innerHTML = '';
-      ancestry.forEach((item, index) => {
-        const isUser = item.role === 'user';
-        const isCurrent = item.id === selectedNodeId;
-        const row = document.createElement('div');
-        row.className = `p-3 rounded-2xl border text-xs transition cursor-pointer selectable-text ${
-          isCurrent
-            ? 'bg-cyan-950/50 border-cyan-500/70'
-            : (isUser ? 'bg-slate-800/75 border-slate-700/70 hover:border-slate-500' : 'bg-indigo-950/40 border-indigo-500/35 hover:border-indigo-400')
-        }`;
-
-        const attBadge = (item.attachments && item.attachments.length > 0)
-          ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300">📎${item.attachments.length}</span>`
-          : '';
-
-        row.innerHTML = `
-          <div class="flex items-center justify-between mb-1">
-            <div class="flex items-center gap-1.5">
-              <span class="font-bold ${isUser ? 'text-sky-300' : 'text-indigo-300'}">${isUser ? 'あなた' : 'AI'} #${index + 1}</span>
-              ${attBadge}
-            </div>
-            <div class="flex items-center gap-2">
-              <button type="button" class="btn-row-detail text-[10px] text-cyan-300 hover:underline font-semibold">拡大</button>
-              ${isCurrent ? '<span class="text-[10px] text-cyan-400 font-bold">● 分岐元</span>' : '<span class="text-[10px] text-slate-400">ここへ戻る</span>'}
-            </div>
-          </div>
-          <p class="text-slate-200 leading-relaxed whitespace-pre-wrap break-words line-clamp-5">${escapeHtml(item.content)}</p>
-        `;
-
-        row.querySelector('.btn-row-detail').addEventListener('click', (e) => {
-          e.stopPropagation();
-          openNodeDetailModal(item.id, false);
-        });
-
-        row.addEventListener('click', () => {
-          selectNode(item.id, true);
-          if (window.innerWidth < 1024) setSheetExpanded(false);
-        });
-        ancestryListEl.appendChild(row);
-      });
-      ancestryListEl.scrollTop = ancestryListEl.scrollHeight;
-    }
-
-    // ==========================================
-    // 11. Gemini API 通信（画像・PDF対応＋自動リトライ＋長文結合）
-    // ==========================================
-    function sleep(ms) {
-      return new Promise(resolve => setTimeout(resolve, ms));
-    }
-
-    function buildContentsFromAncestry(ancestry) {
-      return ancestry.map(m => {
-        const parts = [];
-        if (m.attachments && m.attachments.length > 0) {
-          m.attachments.forEach(att => {
-            if ((att.kind === 'image' || att.kind === 'pdf') && att.data) {
-              parts.push({
-                inlineData: {
-                  mimeType: att.mimeType,
-                  data: att.data
-                }
-              });
-            } else if (att.kind === 'text' && att.data) {
-              parts.push({
-                text: `【添付ファイル: ${att.name}】\n${att.data}\n`
-              });
-            }
-          });
-        }
-        parts.push({ text: m.content });
-        return {
-          role: m.role === 'user' ? 'user' : 'model',
-          parts
-        };
-      });
-    }
-
-    async function callSingleModelEndpoint(targetModel, contents) {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents,
-          generationConfig: {
-            temperature: 0.7,
-            maxOutputTokens: 16384
-          }
-        })
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        const errMsg = data?.error?.message || `HTTP ${res.status}`;
-        const err = new Error(errMsg);
-        err.status = res.status;
-        throw err;
-      }
-
-      const candidate = data?.candidates?.[0];
-      const parts = candidate?.content?.parts || [];
-      const fullText = parts
-        .filter(p => typeof p.text === 'string' && !p.thought)
-        .map(p => p.text)
-        .join('') || parts.map(p => p.text || '').join('');
-
-      const finishReason = candidate?.finishReason || 'STOP';
-      return {
-        text: fullText || '（応答が空でした）',
-        truncated: finishReason === 'MAX_TOKENS',
-        usedModel: targetModel
-      };
-    }
-
-    async function fetchGeminiWithRetryAndFallback(ancestry, onStatusUpdate) {
-      if (!apiKey || apiKey.trim() === '') {
-        await sleep(400);
-        const lastMsg = ancestry[ancestry.length - 1];
-        const attInfo = (lastMsg.attachments && lastMsg.attachments.length > 0)
-          ? `（添付ファイル ${lastMsg.attachments.length}件 を認識）`
-          : '';
-        return {
-          text: `【テスト応答モード】\n入力内容：「${lastMsg.content}」${attInfo}\n\n「設定・取込」から Google AI Studio の無料APIキーを登録すると、添付した画像・PDFの解析や長文出力に対応した本物の Gemini AI が応答します。`,
-          truncated: false
-        };
-      }
-
-      const contents = buildContentsFromAncestry(ancestry);
-      const primary = (modelId || 'gemini-3.5-flash-lite').trim();
-      const backup = (fallbackModelId || 'gemini-3.5-flash').trim();
-
-      const attempts = [
-        { model: primary, delay: 0, label: primary },
-        { model: primary, delay: 2000, label: `${primary} (再試行1)` },
-        { model: primary, delay: 4000, label: `${primary} (再試行2)` }
-      ];
-      if (autoFallbackEnabled && backup && backup !== primary) {
-        attempts.push({ model: backup, delay: 1000, label: `予備: ${backup}` });
-      }
-
-      let lastError = null;
-      for (let i = 0; i < attempts.length; i++) {
-        const step = attempts[i];
-        if (step.delay > 0) {
-          if (onStatusUpdate) onStatusUpdate(`混雑中... ${step.delay / 1000}秒後に自動再試行 (${step.label})`);
-          await sleep(step.delay);
-        }
-        try {
-          return await callSingleModelEndpoint(step.model, contents);
-        } catch (err) {
-          lastError = err;
-          const isOverload = err.status === 503 || err.status === 429 || /high demand|overloaded|quota|rate/i.test(err.message);
-          if (!isOverload) {
-            throw err;
-          }
-        }
-      }
-      throw lastError;
-    }
-
-    async function continueAiGeneration(aiNodeId) {
-      const targetNode = nodes[aiNodeId];
-      if (!targetNode || isLoading) return;
-      isLoading = true;
-      const sendBtn = document.getElementById('btn-send');
-      sendBtn.disabled = true;
-      showToast('続きを生成しています...');
-
-      const ancestry = getAncestryPath(aiNodeId);
-      ancestry.push({
+    // 新規テーマ作成
+    document.getElementById('btn-new-root').addEventListener('click', () => {
+      const newNode = {
+        id: uid(),
+        parentId: null,
         role: 'user',
-        content: '直前の回答が途中で途切れています。重複せず、すぐ後ろの続きから最後まで出力してください。'
-      });
-
-      try {
-        const result = await fetchGeminiWithRetryAndFallback(ancestry, (status) => {
-          showToast(status);
-        });
-        targetNode.content = `${targetNode.content}\n${result.text}`;
-        targetNode.truncated = result.truncated;
-        saveData();
-        renderAll();
-        openNodeDetailModal(aiNodeId, false);
-        showToast('続きを追記しました');
-      } catch (err) {
-        showToast(`続きの生成に失敗: ${err.message}`);
-      } finally {
-        isLoading = false;
-        sendBtn.disabled = false;
-      }
-    }
-
-    // ==========================================
-    // 12. 新規分岐送信＆起点ノード作成
-    // ==========================================
-    async function sendBranchMessage(text, parentId = selectedNodeId) {
-      const trimmed = text.trim();
-      const hasAttachments = pendingAttachments.length > 0;
-      if ((!trimmed && !hasAttachments) || isLoading) return;
-
-      const userPrompt = trimmed || '添付した画像・ファイルの内容を詳しく読み取り、分かりやすく解説・要約してください。';
-      const currentAttachments = [...pendingAttachments];
-      pendingAttachments = [];
-      renderAttachmentPreview();
-
-      isLoading = true;
-      const sendBtn = document.getElementById('btn-send');
-      sendBtn.disabled = true;
-
-      const parent = parentId ? nodes[parentId] : null;
-      const siblings = parent ? getChildren(parent.id) : Object.values(nodes).filter(n => !n.parentId);
-
-      const newX = parent ? parent.x + 335 : 60;
-      const newY = parent
-        ? parent.y + (siblings.length * 215) - (siblings.length > 0 ? 105 : 0)
-        : 60 + Object.keys(nodes).length * 90;
-
-      const userNodeId = 'u_' + Date.now();
-      nodes[userNodeId] = {
-        id: userNodeId,
-        parentId: parent ? parent.id : null,
-        role: 'user',
-        title: extractAutoTitle(userPrompt, 'user'),
-        content: userPrompt,
-        attachments: currentAttachments,
-        x: newX,
-        y: newY
+        title: '新しいテーマ',
+        body: 'ここに調査テーマや最初の質問を入力（カード右上の「拡大」から編集できます）。',
+        x: (-view.x + 120) / view.scale,
+        y: (-view.y + 140) / view.scale
       };
-
-      const aiNodeId = 'a_' + (Date.now() + 1);
-      nodes[aiNodeId] = {
-        id: aiNodeId,
-        parentId: userNodeId,
-        role: 'assistant',
-        title: '思考中...',
-        content: 'AIが応答を生成しています...',
-        x: newX + 335,
-        y: newY
-      };
-
-      selectedNodeId = aiNodeId;
-      saveData();
+      nodes.push(newNode);
+      selectedId = newNode.id;
+      save();
       renderAll();
-      centerOnNode(aiNodeId);
-      if (window.innerWidth < 1024) setSheetExpanded(false);
-
-      const ancestry = getAncestryPath(userNodeId);
-      try {
-        const result = await fetchGeminiWithRetryAndFallback(ancestry, (status) => {
-          nodes[aiNodeId].content = `⏳ ${status}`;
-          renderAll();
-        });
-        nodes[aiNodeId].content = result.text;
-        nodes[aiNodeId].title = extractAutoTitle(result.text, 'assistant');
-        nodes[aiNodeId].truncated = result.truncated;
-      } catch (err) {
-        nodes[aiNodeId].title = 'APIエラー';
-        nodes[aiNodeId].content = `⚠️ APIエラー: ${err.message}\n（「設定・取込」のAPIキーやモデルIDを確認してください）`;
-      }
-
-      isLoading = false;
-      sendBtn.disabled = false;
-      saveData();
-      renderAll();
-      centerOnNode(aiNodeId);
-    }
-
-    // ==========================================
-    // 13. スマート会話ログ一括パーサー
-    // ==========================================
-    function importConversationLog(rawText, splitIntoTree) {
-      const cleaned = rawText
-        .replace(/\r\n/g, '\n')
-        .split('\n')
-        .filter(line => {
-          const t = line.trim();
-          if (!t) return true;
-          const noise = [
-            'Sign in', 'Google apps', 'Gemini - direct access to Google AI',
-            'Gemini は不正確な情報を表示することがあるため、生成された回答を再確認するようにしてください。',
-            'Google Privacy Policy', 'Terms of Service', 'Opens in a new window'
-          ];
-          return !noise.includes(t);
-        })
-        .join('\n')
-        .trim();
-
-      if (!cleaned) {
-        showToast('テキストが空です');
-        return;
-      }
-
-      const timestamp = Date.now();
-      if (!splitIntoTree) {
-        const rootId = `imp_root_${timestamp}`;
-        nodes[rootId] = {
-          id: rootId,
-          parentId: null,
-          role: 'user',
-          title: extractAutoTitle(cleaned, 'user'),
-          content: cleaned,
-          x: 60,
-          y: 60
-        };
-        selectedNodeId = rootId;
-        saveData();
-        renderAll();
-        centerOnNode(rootId, 0.85);
-        showToast('1つの起点ノードとして配置しました');
-        return;
-      }
-
-      let rawBlocks = [];
-      const speakerRegex = /^(?:User|You|あなた|ユーザー|Gemini|AI|Assistant|Model)\s*[:：]\s*/im;
-
-      if (speakerRegex.test(cleaned)) {
-        const lines = cleaned.split('\n');
-        let currentRole = 'user';
-        let buffer = [];
-        lines.forEach(line => {
-          if (/^(?:User|You|あなた|ユーザー)\s*[:：]/i.test(line)) {
-            if (buffer.length) rawBlocks.push({ role: currentRole, text: buffer.join('\n').trim() });
-            currentRole = 'user';
-            buffer = [line.replace(/^(?:User|You|あなた|ユーザー)\s*[:：]\s*/i, '')];
-          } else if (/^(?:Gemini|AI|Assistant|Model)\s*[:：]/i.test(line)) {
-            if (buffer.length) rawBlocks.push({ role: currentRole, text: buffer.join('\n').trim() });
-            currentRole = 'assistant';
-            buffer = [line.replace(/^(?:Gemini|AI|Assistant|Model)\s*[:：]\s*/i, '')];
-          } else {
-            buffer.push(line);
-          }
-        });
-        if (buffer.length) rawBlocks.push({ role: currentRole, text: buffer.join('\n').trim() });
-      } else {
-        const paragraphs = cleaned.split(/\n{2,}/).map(p => p.trim()).filter(Boolean);
-        let merged = [];
-        let acc = '';
-
-        paragraphs.forEach((p, idx) => {
-          if (!acc) {
-            acc = p;
-          } else {
-            const isShortQuestion = p.length < 120 && (/[？?]$/.test(p) || /教えて|作って|どう|なぜ|なに|何|できる|？/.test(p));
-            const accIsLong = acc.length > 260;
-
-            if (isShortQuestion && accIsLong) {
-              merged.push(acc);
-              acc = p;
-            } else if (acc.length + p.length < 950) {
-              acc += '\n\n' + p;
-            } else {
-              merged.push(acc);
-              acc = p;
-            }
-          }
-          if (idx === paragraphs.length - 1 && acc) {
-            merged.push(acc);
-          }
-        });
-
-        rawBlocks = merged.map((text, idx) => ({
-          role: idx % 2 === 0 ? 'user' : 'assistant',
-          text
-        }));
-      }
-
-      rawBlocks = rawBlocks.filter(b => b.text.length > 0);
-      if (rawBlocks.length === 0) return;
-
-      let prevId = null;
-      let firstCreatedId = null;
-      let lastCreatedId = null;
-
-      rawBlocks.forEach((block, idx) => {
-        const id = `imp_${timestamp}_${idx}`;
-        if (!firstCreatedId) firstCreatedId = id;
-        lastCreatedId = id;
-        nodes[id] = {
-          id,
-          parentId: prevId,
-          role: block.role,
-          title: extractAutoTitle(block.text, block.role),
-          content: block.text,
-          x: 60,
-          y: 60
-        };
-        prevId = id;
-      });
-
-      selectedNodeId = lastCreatedId || firstCreatedId;
-      applyCompactAutoLayout();
-      fitAllNodesToView();
-      showToast(`${rawBlocks.length}件の会話ブロックに整理して展開しました`);
-    }
-
-    // ==========================================
-    // 14. UIイベント紐付け
-    // ==========================================
-    function escapeHtml(str) {
-      return (str || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    }
-
-    function updateBadges() {
-      document.getElementById('node-count-badge').textContent = `${Object.keys(nodes).length}件`;
-      document.getElementById('active-model-badge').textContent = modelId || 'gemini-3.5-flash-lite';
-      const banner = document.getElementById('api-warning-banner');
-      if (!apiKey || apiKey.trim() === '') {
-        banner.classList.remove('hidden');
-      } else {
-        banner.classList.add('hidden');
-      }
-    }
-
-    const replyInput = document.getElementById('reply-input');
-    replyInput.addEventListener('input', () => {
-      replyInput.style.height = 'auto';
-      replyInput.style.height = Math.min(replyInput.scrollHeight, 112) + 'px';
+      openDetailModal(newNode.id, true);
     });
 
-    document.getElementById('reply-form').addEventListener('submit', (e) => {
+    // ロール切り替え
+    document.getElementById('role-btn-ai').addEventListener('click', () => {
+      activeRole = 'ai';
+      document.getElementById('role-btn-ai').className = 'px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold transition';
+      document.getElementById('role-btn-user').className = 'px-2.5 py-1 rounded-lg text-slate-400 hover:text-white font-bold transition';
+    });
+    document.getElementById('role-btn-user').addEventListener('click', () => {
+      activeRole = 'user';
+      document.getElementById('role-btn-user').className = 'px-2.5 py-1 rounded-lg bg-sky-600 text-white font-bold transition';
+      document.getElementById('role-btn-ai').className = 'px-2.5 py-1 rounded-lg text-slate-400 hover:text-white font-bold transition';
+    });
+
+    // 貼り付け追加フォーム
+    document.getElementById('add-node-form').addEventListener('submit', (e) => {
       e.preventDefault();
-      const val = replyInput.value;
-      replyInput.value = '';
-      replyInput.style.height = 'auto';
-      sendBranchMessage(val, selectedNodeId);
+      const input = document.getElementById('paste-input');
+      const raw = input.value.trim();
+      if (!raw) return;
+
+      const autoSplit = document.getElementById('chk-auto-split').checked;
+      const parent = selectedId ? nodes.find(n => n.id === selectedId) : null;
+      const baseX = parent ? parent.x + 350 : (-view.x + 120) / view.scale;
+      const baseY = parent ? parent.y : (-view.y + 160) / view.scale;
+
+      const parts = autoSplit ? parseMarkdownSections(raw) : [{ title: makeAutoTitle(raw), body: raw }];
+      const startY = baseY - ((parts.length - 1) * 175) / 2;
+
+      let lastCreatedId = null;
+      parts.forEach((part, idx) => {
+        const created = {
+          id: uid(),
+          parentId: parent ? parent.id : null,
+          role: activeRole,
+          title: part.title,
+          body: part.body,
+          x: baseX,
+          y: startY + idx * 175
+        };
+        nodes.push(created);
+        lastCreatedId = created.id;
+      });
+
+      if (lastCreatedId) {
+        selectedId = lastCreatedId;
+        centerOnNode(nodes.find(n => n.id === lastCreatedId));
+      }
+      input.value = '';
+      save();
+      renderAll();
+      showToast(parts.length > 1 ? `${parts.length}個のノードに自動分割して追加しました` : 'マップに追加しました');
     });
 
-    document.getElementById('btn-zoom-in').addEventListener('click', () => zoomAt(1.3));
-    document.getElementById('btn-zoom-out').addEventListener('click', () => zoomAt(0.75));
-    document.getElementById('btn-fit-view').addEventListener('click', fitAllNodesToView);
-    document.getElementById('btn-auto-layout').addEventListener('click', () => {
-      applyCompactAutoLayout();
-      fitAllNodesToView();
-      showToast('コンパクトに自動整列しました');
-    });
-
-    document.getElementById('btn-toggle-minimap').addEventListener('click', (e) => {
-      isMinimapVisible = !isMinimapVisible;
-      minimapBox.classList.toggle('hidden', !isMinimapVisible);
-      e.target.textContent = isMinimapVisible ? 'ミニマップ隠す' : 'ミニマップ表示';
-      if (isMinimapVisible) renderMinimap();
-    });
-
-    const settingsModal = document.getElementById('settings-modal');
-    const selectPreset = document.getElementById('select-model-preset');
-    const inputModelId = document.getElementById('input-model-id');
-    const inputFallbackId = document.getElementById('input-fallback-model-id');
-    const chkAutoFallback = document.getElementById('chk-auto-fallback');
-
-    function openSettings() {
-      document.getElementById('input-api-key').value = apiKey;
-      inputModelId.value = modelId;
-      inputFallbackId.value = fallbackModelId;
-      chkAutoFallback.checked = autoFallbackEnabled;
-
-      const presets = Array.from(selectPreset.options).map(o => o.value);
-      selectPreset.value = presets.includes(modelId) ? modelId : 'custom';
-      document.getElementById('api-save-status').classList.add('hidden');
-      settingsModal.classList.remove('hidden');
-      settingsModal.classList.add('flex');
-    }
-
-    selectPreset.addEventListener('change', () => {
-      if (selectPreset.value !== 'custom') {
-        inputModelId.value = selectPreset.value;
+    // 枝の文脈コピー（公式Geminiへ貼り付けて続きの質問をする用）
+    document.getElementById('btn-copy-branch-context').addEventListener('click', async () => {
+      if (!selectedId) return;
+      const path = getAncestry(selectedId);
+      const formatted = path.map((n, i) => `【${i + 1}. ${n.role === 'ai' ? 'Geminiの回答' : '質問・前提'}: ${n.title}】\n${n.body}`).join('\n\n---\n\n');
+      const promptText = `以下はこれまでの整理内容です。この文脈を踏まえて、次の点について詳しく教えてください。\n\n${formatted}\n\n【次の質問】\n`;
+      try {
+        await navigator.clipboard.writeText(promptText);
+        showToast('枝の文脈プロンプトをコピーしました！公式Geminiに貼って質問できます');
+      } catch (e) {
+        showToast('コピーに失敗しました', true);
       }
     });
 
-    document.getElementById('btn-open-settings').addEventListener('click', openSettings);
-    document.getElementById('btn-banner-settings').addEventListener('click', openSettings);
-    document.getElementById('btn-close-settings').addEventListener('click', () => {
-      settingsModal.classList.add('hidden');
-      settingsModal.classList.remove('flex');
+    // 検索機能
+    const searchInput = document.getElementById('search-input');
+    searchInput.addEventListener('input', () => {
+      const q = searchInput.value.trim().toLowerCase();
+      if (!q) {
+        searchHits = [];
+        document.getElementById('search-counter').classList.add('hidden');
+        document.getElementById('btn-search-prev').classList.add('hidden');
+        document.getElementById('btn-search-next').classList.add('hidden');
+        document.getElementById('btn-search-clear').classList.add('hidden');
+        renderAll();
+        return;
+      }
+      searchHits = nodes.filter(n => (n.title + '\n' + n.body).toLowerCase().includes(q)).map(n => n.id);
+      searchIdx = 0;
+      document.getElementById('search-counter').classList.remove('hidden');
+      document.getElementById('btn-search-prev').classList.remove('hidden');
+      document.getElementById('btn-search-next').classList.remove('hidden');
+      document.getElementById('btn-search-clear').classList.remove('hidden');
+      updateSearchJump();
     });
 
-    document.getElementById('btn-import-split').addEventListener('click', () => {
-      const raw = document.getElementById('import-raw-text').value;
-      importConversationLog(raw, true);
-      document.getElementById('import-raw-text').value = '';
-      settingsModal.classList.add('hidden');
-      settingsModal.classList.remove('flex');
+    function updateSearchJump() {
+      const counter = document.getElementById('search-counter');
+      if (searchHits.length === 0) {
+        counter.textContent = '0/0';
+        renderAll();
+        return;
+      }
+      counter.textContent = `${searchIdx + 1}/${searchHits.length}`;
+      const hitId = searchHits[searchIdx];
+      selectedId = hitId;
+      centerOnNode(nodes.find(n => n.id === hitId));
+      renderAll();
+    }
+
+    document.getElementById('btn-search-next').addEventListener('click', () => {
+      if (searchHits.length === 0) return;
+      searchIdx = (searchIdx + 1) % searchHits.length;
+      updateSearchJump();
+    });
+    document.getElementById('btn-search-prev').addEventListener('click', () => {
+      if (searchHits.length === 0) return;
+      searchIdx = (searchIdx - 1 + searchHits.length) % searchHits.length;
+      updateSearchJump();
+    });
+    document.getElementById('btn-search-clear').addEventListener('click', () => {
+      searchInput.value = '';
+      searchInput.dispatchEvent(new Event('input'));
     });
 
-    document.getElementById('btn-import-single').addEventListener('click', () => {
-      const raw = document.getElementById('import-raw-text').value;
-      importConversationLog(raw, false);
-      document.getElementById('import-raw-text').value = '';
-      settingsModal.classList.add('hidden');
-      settingsModal.classList.remove('flex');
+    // 詳細モーダル各種ボタン
+    document.getElementById('btn-close-detail').addEventListener('click', closeDetailModal);
+    document.getElementById('btn-detail-mode-toggle').addEventListener('click', () => {
+      isEditMode = !isEditMode;
+      updateModalModeUI();
+    });
+    document.getElementById('btn-detail-save').addEventListener('click', () => {
+      const n = nodes.find(item => item.id === detailNodeId);
+      if (!n) return;
+      n.title = document.getElementById('detail-edit-title').value.trim() || '無題';
+      n.body = document.getElementById('detail-edit-body').value;
+      save();
+      renderAll();
+      openDetailModal(n.id, false);
+      showToast('変更を保存しました');
+    });
+    document.getElementById('btn-detail-copy').addEventListener('click', async () => {
+      const n = nodes.find(item => item.id === detailNodeId);
+      if (!n) return;
+      await navigator.clipboard.writeText(`${n.title}\n\n${n.body}`);
+      showToast('ノード内容をコピーしました');
+    });
+    document.getElementById('btn-detail-branch').addEventListener('click', () => {
+      if (!detailNodeId) return;
+      selectNode(detailNodeId);
+      closeDetailModal();
+      document.getElementById('paste-input').focus();
+    });
+    document.getElementById('btn-detail-split-now').addEventListener('click', () => {
+      const parent = nodes.find(item => item.id === detailNodeId);
+      if (!parent) return;
+      const parts = parseMarkdownSections(parent.body);
+      if (parts.length <= 1) {
+        showToast('見出し（### や 1. **見出し**）が見つかりませんでした', true);
+        return;
+      }
+      const startY = parent.y - ((parts.length - 1) * 175) / 2;
+      parts.forEach((p, idx) => {
+        nodes.push({
+          id: uid(),
+          parentId: parent.id,
+          role: parent.role,
+          title: p.title,
+          body: p.body,
+          x: parent.x + 350,
+          y: startY + idx * 175
+        });
+      });
+      save();
+      renderAll();
+      closeDetailModal();
+      showToast(`${parts.length}個の子ノードに分解しました`);
+    });
+    document.getElementById('btn-delete-single').addEventListener('click', () => {
+      const target = nodes.find(item => item.id === detailNodeId);
+      if (!target) return;
+      nodes.forEach(n => { if (n.parentId === target.id) n.parentId = target.parentId; });
+      nodes = nodes.filter(n => n.id !== target.id);
+      if (selectedId === target.id) selectedId = nodes[0]?.id || null;
+      save();
+      renderAll();
+      closeDetailModal();
+      showToast('ノードを削除しました');
+    });
+    document.getElementById('btn-delete-subtree').addEventListener('click', () => {
+      if (!detailNodeId) return;
+      const delSet = getDescendantIds(detailNodeId);
+      nodes = nodes.filter(n => !delSet.has(n.id));
+      if (selectedId && delSet.has(selectedId)) selectedId = nodes[0]?.id || null;
+      save();
+      renderAll();
+      closeDetailModal();
+      showToast('枝ごと削除しました');
     });
 
-    document.getElementById('btn-save-api-settings').addEventListener('click', () => {
-      apiKey = document.getElementById('input-api-key').value.trim();
-      modelId = inputModelId.value.trim() || 'gemini-3.5-flash-lite';
-      fallbackModelId = inputFallbackId.value.trim() || 'gemini-3.5-flash';
-      autoFallbackEnabled = chkAutoFallback.checked;
-
-      localStorage.setItem(STORAGE_KEY_API, apiKey);
-      localStorage.setItem(STORAGE_KEY_MODEL, modelId);
-      localStorage.setItem(STORAGE_KEY_FALLBACK, fallbackModelId);
-      localStorage.setItem(STORAGE_KEY_AUTO_FALLBACK, String(autoFallbackEnabled));
-
-      updateBadges();
-      document.getElementById('api-save-status').classList.remove('hidden');
+    // スマホ下部ドロワー開閉
+    document.getElementById('btn-toggle-sheet').addEventListener('click', () => {
+      sheetExpanded = !sheetExpanded;
+      const sheet = document.getElementById('chat-sheet');
+      const list = document.getElementById('ancestry-list');
+      const btn = document.getElementById('btn-toggle-sheet');
+      if (sheetExpanded) {
+        sheet.style.height = '72dvh';
+        list.classList.remove('hidden');
+        btn.textContent = '閉じる ▼';
+      } else {
+        sheet.style.height = '130px';
+        list.classList.add('hidden');
+        btn.textContent = '履歴 ▲';
+      }
     });
 
+    // ミニマップ表示切替
+    document.getElementById('btn-toggle-minimap').addEventListener('click', () => {
+      minimapVisible = !minimapVisible;
+      document.getElementById('minimap-box').classList.toggle('hidden', !minimapVisible);
+      document.getElementById('btn-toggle-minimap').textContent = minimapVisible ? 'ミニマップ隠す' : 'ミニマップ表示';
+      if (minimapVisible) drawMinimap();
+    });
+
+    // バックアップモーダル
+    document.getElementById('btn-open-backup').addEventListener('click', () => {
+      document.getElementById('backup-modal').classList.remove('hidden');
+      document.getElementById('backup-modal').classList.add('flex');
+    });
+    document.getElementById('btn-close-backup').addEventListener('click', () => {
+      document.getElementById('backup-modal').classList.add('hidden');
+      document.getElementById('backup-modal').classList.remove('flex');
+    });
     document.getElementById('btn-export-json').addEventListener('click', () => {
-      const dataStr = JSON.stringify({ nodes, selectedNodeId, exportedAt: new Date().toISOString() }, null, 2);
-      const blob = new Blob([dataStr], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
+      const blob = new Blob([JSON.stringify(nodes, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
-      a.href = url;
-      a.download = `conversation_map_${new Date().toISOString().slice(0, 10)}.json`;
+      a.href = URL.createObjectURL(blob);
+      a.download = `gemini-map-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
-      URL.revokeObjectURL(url);
     });
-
     document.getElementById('input-import-json').addEventListener('change', (e) => {
       const file = e.target.files[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = (ev) => {
+      reader.onload = () => {
         try {
-          const parsed = JSON.parse(ev.target.result);
-          if (parsed && parsed.nodes) {
-            nodes = parsed.nodes;
-            Object.values(nodes).forEach(n => {
-              if (!n.title) n.title = extractAutoTitle(n.content, n.role);
-            });
-            selectedNodeId = parsed.selectedNodeId || Object.keys(nodes)[0];
-            saveData();
+          const imported = JSON.parse(reader.result);
+          if (Array.isArray(imported)) {
+            nodes = imported;
+            selectedId = nodes[0]?.id || null;
+            save();
             renderAll();
-            fitAllNodesToView();
-            settingsModal.classList.add('hidden');
-            settingsModal.classList.remove('flex');
-            showToast('JSONデータを復元しました');
+            fitToScreen();
+            showToast('JSONを読み込みました');
+            document.getElementById('btn-close-backup').click();
           }
         } catch (err) {
-          showToast('JSONファイルの読み込みに失敗しました');
+          showToast('JSONの形式が正しくありません', true);
         }
       };
       reader.readAsText(file);
     });
-
     document.getElementById('btn-reset-demo').addEventListener('click', () => {
-      localStorage.removeItem(STORAGE_KEY_NODES);
-      localStorage.removeItem(STORAGE_KEY_SELECTED);
-      loadInitialData();
+      nodes = JSON.parse(JSON.stringify(DEFAULT_NODES));
+      selectedId = nodes[nodes.length - 1].id;
+      save();
       renderAll();
-      fitAllNodesToView();
-      settingsModal.classList.add('hidden');
-      settingsModal.classList.remove('flex');
-      showToast('マップを初期化しました');
+      fitToScreen();
+      document.getElementById('btn-close-backup').click();
     });
+    document.getElementById('btn-clear-all').addEventListener('click', () => {
+      nodes = [];
+      selectedId = null;
+      save();
+      renderAll();
+      document.getElementById('btn-close-backup').click();
+      showToast('全データを消去しました');
+    });
+  }
 
-    const newRootModal = document.getElementById('new-root-modal');
-    document.getElementById('btn-new-root').addEventListener('click', () => {
-      newRootModal.classList.remove('hidden');
-      newRootModal.classList.add('flex');
-      document.getElementById('new-root-text').focus();
-    });
-    document.getElementById('btn-cancel-root').addEventListener('click', () => {
-      newRootModal.classList.add('hidden');
-      newRootModal.classList.remove('flex');
-    });
-    document.getElementById('btn-create-root').addEventListener('click', () => {
-      const val = document.getElementById('new-root-text').value;
-      if (!val.trim()) return;
-      document.getElementById('new-root-text').value = '';
-      newRootModal.classList.add('hidden');
-      newRootModal.classList.remove('flex');
-      sendBranchMessage(val, null);
-    });
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
 
-    // 起動処理
-    loadInitialData();
-    renderAll();
-    updateTransform();
-    window.addEventListener('resize', renderMinimap);
-  </script>
+  init();
+})();
+</script>
 </body>
 </html>
