@@ -122,9 +122,36 @@
 <body>
   <div id="app-shell">
 
+    <!-- 左側スライドイン：全カード履歴一覧ドロワー -->
+    <div id="history-drawer-backdrop" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] transition-opacity"></div>
+    <nav id="history-drawer" aria-label="全カード履歴一覧" class="fixed top-0 left-0 z-50 h-full w-[82vw] max-w-[320px] bg-slate-900/98 backdrop-blur-xl border-r border-slate-700/90 shadow-2xl flex flex-col transform -translate-x-full transition-transform duration-200 ease-out">
+      <div class="px-3.5 py-3 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="text-sm font-bold text-slate-100 truncate">カード履歴一覧</span>
+          <span id="drawer-count-badge" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 border border-slate-700 font-mono shrink-0">0件</span>
+        </div>
+        <button type="button" id="btn-close-drawer" title="閉じる" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center text-sm font-bold transition shrink-0">✕</button>
+      </div>
+      <div class="px-3 py-2 border-b border-slate-800/80 shrink-0">
+        <div class="flex items-center gap-1.5 bg-slate-950/90 border border-slate-700/90 rounded-xl px-2.5 py-1.5 min-w-0">
+          <svg class="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+          </svg>
+          <input type="text" id="drawer-search-input" placeholder="タイトル・本文で絞り込み..." class="w-full bg-transparent text-xs text-slate-100 placeholder-slate-500 outline-none selectable-text min-w-0" />
+          <button type="button" id="btn-drawer-search-clear" class="text-slate-500 hover:text-slate-200 text-xs hidden">✕</button>
+        </div>
+      </div>
+      <div id="drawer-card-list" class="flex-1 overflow-y-auto p-2 space-y-1 custom-scroll"></div>
+    </nav>
+
     <!-- スリムなトップヘッダーバー -->
     <header class="bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-2.5 sm:px-4 py-1.5 flex items-center justify-between gap-1.5 z-30 shrink-0">
       <div class="flex items-center gap-2 min-w-0">
+        <button type="button" id="btn-toggle-drawer" title="全カードの履歴一覧を開く" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 border border-slate-700 flex items-center justify-center text-slate-200 transition shrink-0">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
         <div class="w-7 h-7 rounded-xl bg-gradient-to-br from-cyan-500 to-emerald-600 flex items-center justify-center shadow-md shadow-cyan-500/20 shrink-0">
           <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7" />
@@ -1221,7 +1248,19 @@
         .replace(/^```(?:json)?\s*/i, '')
         .replace(/\s*```$/i, '')
         .trim();
-      parsed = JSON.parse(cleaned);
+      try {
+        parsed = JSON.parse(cleaned);
+      } catch (e1) {
+        // AI出力のJSON文字列内でエスケープ漏れ(")がある場合でも復旧を試みる
+        const repaired = cleaned.replace(
+          /("(?:title|body)"\s*:\s*")([\s\S]*?)("\s*(?:,|\}))/g,
+          (_, prefix, content, suffix) => {
+            const fixedContent = content.replace(/(?<!\\)"/g, '\\"');
+            return prefix + fixedContent + suffix;
+          }
+        );
+        parsed = JSON.parse(repaired);
+      }
     }
 
     if (!Array.isArray(parsed) || parsed.length === 0) {
@@ -1574,6 +1613,75 @@
     applyTransform();
   }
 
+  let drawerOpen = false;
+  let drawerSearchQuery = '';
+
+  function openHistoryDrawer() {
+    drawerOpen = true;
+    renderHistoryDrawer();
+    const drawer = document.getElementById('history-drawer');
+    const backdrop = document.getElementById('history-drawer-backdrop');
+    if (backdrop) backdrop.classList.remove('hidden');
+    if (drawer) drawer.classList.remove('-translate-x-full');
+  }
+
+  function closeHistoryDrawer() {
+    drawerOpen = false;
+    const drawer = document.getElementById('history-drawer');
+    const backdrop = document.getElementById('history-drawer-backdrop');
+    if (drawer) drawer.classList.add('-translate-x-full');
+    if (backdrop) backdrop.classList.add('hidden');
+  }
+
+  function renderHistoryDrawer() {
+    const list = document.getElementById('drawer-card-list');
+    const badge = document.getElementById('drawer-count-badge');
+    if (!list) return;
+    if (badge) badge.textContent = `${nodes.length}件`;
+
+    const q = drawerSearchQuery.trim().toLowerCase();
+    const filtered = q
+      ? nodes.filter(n => ((n.title || '') + '\n' + (n.body || '')).toLowerCase().includes(q))
+      : nodes;
+
+    if (filtered.length === 0) {
+      list.innerHTML = `<p class="text-xs text-slate-500 text-center py-8">${q ? '一致するカードがありません' : 'まだカードがありません'}</p>`;
+      return;
+    }
+
+    list.innerHTML = filtered.map((n, idx) => {
+      const isSelected = n.id === selectedId;
+      const isAI = n.role === 'ai';
+      const titleText = n.title || makeAutoTitle(n.body || '無題');
+      const roleBadge = isAI
+        ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0">AI</span>'
+        : '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 shrink-0">質問</span>';
+      return `
+        <button type="button" data-drawer-node-id="${n.id}" class="w-full text-left px-3 py-2.5 rounded-xl border transition flex items-center gap-2 ${
+          isSelected
+            ? 'bg-cyan-950/70 border-cyan-500/70 text-cyan-100 shadow-sm'
+            : 'bg-slate-950/40 border-transparent hover:bg-slate-800/80 hover:border-slate-700 text-slate-200'
+        }">
+          <span class="text-[10px] font-mono text-slate-500 w-5 shrink-0 text-right">${idx + 1}</span>
+          ${roleBadge}
+          <span class="text-xs font-medium truncate flex-1">${escapeHtml(titleText)}</span>
+        </button>
+      `;
+    }).join('');
+
+    list.querySelectorAll('[data-drawer-node-id]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-drawer-node-id');
+        const target = nodes.find(item => item.id === id);
+        if (!target) return;
+        selectedId = id;
+        renderAll();
+        centerOnNode(target);
+        closeHistoryDrawer();
+      });
+    });
+  }
+
   function applyTransform() {
     const world = document.getElementById('canvas-world');
     world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
@@ -1589,6 +1697,7 @@
     renderEdges(ancestorIds);
     renderNodes(ancestorIds, hitSet);
     renderAncestrySidebar(ancestry);
+    if (drawerOpen) renderHistoryDrawer();
     applyTransform();
   }
 
@@ -2350,6 +2459,28 @@
     });
     document.getElementById('btn-fit-view').addEventListener('click', fitToScreen);
     document.getElementById('btn-auto-layout').addEventListener('click', autoLayoutSelectedTreeOnly);
+
+    document.getElementById('btn-toggle-drawer').addEventListener('click', () => {
+      if (drawerOpen) closeHistoryDrawer();
+      else openHistoryDrawer();
+    });
+    document.getElementById('btn-close-drawer').addEventListener('click', closeHistoryDrawer);
+    document.getElementById('history-drawer-backdrop').addEventListener('click', closeHistoryDrawer);
+
+    const drawerSearchInput = document.getElementById('drawer-search-input');
+    const drawerSearchClear = document.getElementById('btn-drawer-search-clear');
+    drawerSearchInput.addEventListener('input', () => {
+      drawerSearchQuery = drawerSearchInput.value;
+      if (drawerSearchQuery.trim()) drawerSearchClear.classList.remove('hidden');
+      else drawerSearchClear.classList.add('hidden');
+      renderHistoryDrawer();
+    });
+    drawerSearchClear.addEventListener('click', () => {
+      drawerSearchInput.value = '';
+      drawerSearchQuery = '';
+      drawerSearchClear.classList.add('hidden');
+      renderHistoryDrawer();
+    });
 
     document.getElementById('btn-new-root').addEventListener('click', async () => {
       if (inlineEditingId) await finishInlineEdit(false);
