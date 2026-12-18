@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#090f1d" />
-  <title>Gemini回答整理マップ v11 - 選択ツリー限定コンパクト周囲整列・親移動連動</title>
+  <title>Gemini回答整理マップ v16 - チャット2回タップ編集誤発火修正＆低ズームLOD</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
@@ -21,6 +21,22 @@
       background-image: radial-gradient(#1e293b 1.35px, transparent 1.35px);
       background-size: 28px 28px;
       touch-action: none;
+    }
+    #lod-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: none;
+      pointer-events: none;
+      z-index: 1;
+    }
+    #canvas-viewport.is-lod-mode #canvas-world {
+      display: none !important;
+      will-change: auto !important;
+    }
+    #canvas-viewport.is-lod-mode #lod-canvas {
+      display: block;
     }
     .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
     .custom-scroll::-webkit-scrollbar-track { background: transparent; }
@@ -107,6 +123,130 @@
     .edge-active { stroke-dasharray: 6 6; animation: dashFlow 1.1s linear infinite; }
 
     .selectable-text { user-select: text; -webkit-user-select: text; }
+    .chat-suppress-select,
+    .chat-suppress-select .selectable-text {
+      user-select: none !important;
+      -webkit-user-select: none !important;
+      -webkit-touch-callout: none !important;
+    }
+    .chat-suppress-select input,
+    .chat-suppress-select textarea,
+    .chat-suppress-select input.selectable-text,
+    .chat-suppress-select textarea.selectable-text,
+    .chat-msg-editing input,
+    .chat-msg-editing textarea {
+      user-select: text !important;
+      -webkit-user-select: text !important;
+      -webkit-touch-callout: default !important;
+    }
+
+    /* 横スクロールバーをすっきり隠す */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* ドロワー内フォルダドラッグ＆ドロップ表現 */
+    .drawer-item-row {
+      touch-action: pan-y;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .drawer-item-row.is-drawer-dragging-source {
+      opacity: 0.4;
+      border-style: dashed !important;
+      border-color: #38bdf8 !important;
+    }
+    .drawer-drop-target-valid {
+      box-shadow: 0 0 0 2px #10b981, inset 0 0 0 1px rgba(16, 185, 129, 0.45) !important;
+      background-color: rgba(6, 78, 59, 0.55) !important;
+    }
+    .drawer-drop-target-invalid {
+      box-shadow: 0 0 0 2px #f43f5e !important;
+      background-color: rgba(136, 19, 55, 0.4) !important;
+    }
+    .drawer-root-drop-active {
+      background-color: rgba(88, 28, 135, 0.65) !important;
+      border-color: #c084fc !important;
+      color: #f3e8ff !important;
+      transform: scale(1.01);
+    }
+
+    /* チャットビュー：Gemini準拠フル幅タイポグラフィ＆強調 */
+    .chat-msg-active {
+      background-color: rgba(15, 23, 42, 0.52);
+      box-shadow: inset 3px 0 0 rgba(34, 211, 238, 0.78);
+      border-radius: 12px;
+    }
+    .chat-msg-editing {
+      background-color: rgba(15, 23, 42, 0.68) !important;
+      box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.6) !important;
+      border-radius: 12px;
+    }
+    .chat-body-text,
+    .chat-body-editor {
+      font-family: 'Inter', 'Noto Sans JP', system-ui, -apple-system, sans-serif;
+      font-size: 16px;
+      font-weight: 400;
+      line-height: 1.62;
+      letter-spacing: 0.01em;
+      color: #eef2f7;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    .chat-body-editor {
+      width: 100%;
+      background: transparent;
+      border: 0;
+      outline: none;
+      resize: none;
+      overflow: hidden;
+      display: block;
+    }
+    .chat-title-text,
+    .chat-title-editor {
+      font-family: 'Inter', 'Noto Sans JP', system-ui, -apple-system, sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1.4;
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    .chat-title-editor {
+      font-size: 16px;
+      width: 100%;
+      background: transparent;
+      border: 0;
+      border-bottom: 1px solid rgba(34, 211, 238, 0.5);
+      outline: none;
+      color: #f1f5f9;
+      display: block;
+    }
+    .chat-user-title-editor {
+      font-family: 'Inter', 'Noto Sans JP', system-ui, -apple-system, sans-serif;
+      font-size: 16px;
+      font-weight: 600;
+      line-height: 1.3;
+      width: 100%;
+      background: transparent;
+      border: 0;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.45);
+      outline: none;
+      color: #bae6fd;
+      margin: 0;
+      padding: 0;
+      display: block;
+    }
+    #chat-messages-scroll {
+      touch-action: pan-y;
+    }
+    #chat-connected-strip {
+      touch-action: pan-x;
+      -webkit-overflow-scrolling: touch;
+    }
 
     #app-shell {
       position: fixed;
@@ -122,17 +262,33 @@
 <body>
   <div id="app-shell">
 
-    <!-- 左側スライドイン：全カード履歴一覧ドロワー -->
-    <div id="history-drawer-backdrop" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] transition-opacity"></div>
-    <nav id="history-drawer" aria-label="全カード履歴一覧" class="fixed top-0 left-0 z-50 h-full w-[82vw] max-w-[320px] bg-slate-900/98 backdrop-blur-xl border-r border-slate-700/90 shadow-2xl flex flex-col transform -translate-x-full transition-transform duration-200 ease-out">
+    <!-- 左側スライドイン：ビュー切替＆フォルダ階層カード履歴ドロワー -->
+    <div id="history-drawer-backdrop" class="hidden fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-[2px] transition-opacity"></div>
+    <nav id="history-drawer" aria-label="メニュー・カード履歴一覧" class="fixed top-0 left-0 z-50 h-full w-[86vw] max-w-[340px] bg-slate-900/98 backdrop-blur-xl border-r border-slate-700/90 shadow-2xl flex flex-col transform -translate-x-full transition-transform duration-200 ease-out">
       <div class="px-3.5 py-3 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
         <div class="flex items-center gap-2 min-w-0">
-          <span class="text-sm font-bold text-slate-100 truncate">カード履歴一覧</span>
+          <span class="text-sm font-bold text-slate-100 truncate">履歴・メニュー</span>
           <span id="drawer-count-badge" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 border border-slate-700 font-mono shrink-0">0件</span>
         </div>
         <button type="button" id="btn-close-drawer" title="閉じる" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center text-sm font-bold transition shrink-0">✕</button>
       </div>
-      <div class="px-3 py-2 border-b border-slate-800/80 shrink-0">
+
+      <!-- ビュー切替：マップ表示 / チャット（Gemini風縦スクロール）表示 -->
+      <div class="px-3 py-2.5 border-b border-slate-800/90 shrink-0 bg-slate-950/40">
+        <div class="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+          <button type="button" id="btn-mode-map" class="py-2 px-2.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 bg-cyan-600 text-slate-950 shadow-sm">
+            <span>🗺️</span>
+            <span>マップ表示</span>
+          </button>
+          <button type="button" id="btn-mode-chat" class="py-2 px-2.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 text-slate-300 hover:text-white hover:bg-slate-800/80">
+            <span>💬</span>
+            <span>チャット表示</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 検索・全開閉コントロール -->
+      <div class="px-3 py-2 border-b border-slate-800/80 shrink-0 space-y-1.5">
         <div class="flex items-center gap-1.5 bg-slate-950/90 border border-slate-700/90 rounded-xl px-2.5 py-1.5 min-w-0">
           <svg class="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
@@ -140,9 +296,26 @@
           <input type="text" id="drawer-search-input" placeholder="タイトル・本文で絞り込み..." class="w-full bg-transparent text-xs text-slate-100 placeholder-slate-500 outline-none selectable-text min-w-0" />
           <button type="button" id="btn-drawer-search-clear" class="text-slate-500 hover:text-slate-200 text-xs hidden">✕</button>
         </div>
+        <div class="flex items-center justify-between gap-2 text-[10px] px-0.5">
+          <span class="text-slate-400 truncate">長押し(1秒)でフォルダ移動</span>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" id="btn-drawer-expand-all" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold border border-slate-700/70">全展開</button>
+            <button type="button" id="btn-drawer-collapse-all" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold border border-slate-700/70">全収納</button>
+          </div>
+        </div>
       </div>
+
+      <!-- ドラッグ中のみ表示：ルート（独立カード）へ戻すドロップエリア -->
+      <div id="drawer-root-dropzone" data-drawer-drop-root="1" class="hidden mx-2.5 mt-2 px-3 py-2.5 rounded-xl border-2 border-dashed border-purple-500/60 bg-purple-950/35 text-purple-200 text-[11px] font-bold text-center transition shrink-0">
+        📂 ここにドロップでルート（大タイトル）へ移動
+      </div>
+
+      <!-- 階層フォルダツリー一覧 -->
       <div id="drawer-card-list" class="flex-1 overflow-y-auto p-2 space-y-1 custom-scroll"></div>
     </nav>
+
+    <!-- ドロワー内1秒長押しドラッグ時の追従ゴースト -->
+    <div id="drawer-drag-ghost" class="hidden fixed z-[70] pointer-events-none px-3 py-2 rounded-xl bg-slate-800/95 border-2 border-cyan-400 text-slate-100 text-xs font-bold shadow-2xl max-w-[240px] truncate"></div>
 
     <!-- スリムなトップヘッダーバー -->
     <header class="bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-2.5 sm:px-4 py-1.5 flex items-center justify-between gap-1.5 z-30 shrink-0">
@@ -152,13 +325,8 @@
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
           </svg>
         </button>
-        <div class="w-7 h-7 rounded-xl bg-gradient-to-br from-cyan-500 to-emerald-600 flex items-center justify-center shadow-md shadow-cyan-500/20 shrink-0">
-          <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7" />
-          </svg>
-        </div>
         <div class="flex items-center gap-1.5 min-w-0">
-          <h1 class="font-bold text-xs sm:text-sm text-slate-100 truncate">Gemini回答整理マップ</h1>
+          <h1 id="header-app-title" class="font-bold text-xs sm:text-sm text-slate-100 truncate">Gemini回答整理マップ</h1>
           <span id="node-count-badge" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 border border-slate-700 font-mono shrink-0">0件</span>
         </div>
       </div>
@@ -193,11 +361,14 @@
       </div>
     </header>
 
-    <!-- メインワークスペース（通常時は画面全体がキャンバス） -->
-    <div class="flex-1 flex flex-col lg:flex-row relative overflow-hidden min-h-0">
+    <!-- マップ用メインワークスペース（通常時は画面全体がキャンバス） -->
+    <div id="map-workspace" class="flex-1 flex flex-col lg:flex-row relative overflow-hidden min-h-0">
 
       <!-- 無限2Dキャンバス領域 -->
       <main id="canvas-viewport" class="flex-1 relative overflow-hidden cursor-grab active:cursor-grabbing min-h-0">
+        <!-- 低ズーム時（25%未満）専用のビューポート等倍 Canvas（CSS scale() の影響外） -->
+        <canvas id="lod-canvas" aria-hidden="true"></canvas>
+
         <div id="canvas-world" class="absolute top-0 left-0 origin-top-left will-change-transform">
           <svg id="edges-layer" class="overflow-visible pointer-events-none absolute top-0 left-0" width="1" height="1"></svg>
           <div id="nodes-layer" class="relative"></div>
@@ -302,6 +473,73 @@
         </div>
       </aside>
     </div>
+    <!-- チャット（Gemini風・フル幅縦スクロール会話）ワークスペース -->
+    <section id="chat-view" class="hidden flex-1 flex-col relative overflow-hidden min-h-0 bg-[#070b14]">
+
+      <!-- 上部：繋がっているカード（履歴）を横スクロールで移動するバー -->
+      <div class="bg-slate-900/95 border-b border-slate-800/90 px-1.5 sm:px-3 py-1 flex items-center gap-1 shrink-0 z-20">
+        <button type="button" id="btn-chat-prev-card" title="前のカードへ（先頭なら最後へ戻る）" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 border border-slate-700 text-slate-200 flex items-center justify-center text-[11px] font-bold shrink-0">◀</button>
+        <div id="chat-connected-strip" class="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar snap-x py-0.5 px-0.5 min-w-0"></div>
+        <span id="chat-pos-counter" class="text-[10px] font-mono text-cyan-300 bg-slate-950 border border-slate-700/80 px-1.5 py-0.5 rounded-lg shrink-0">0/0</span>
+        <button type="button" id="btn-chat-next-card" title="次のカードへ（最後なら最小カード#1へ戻る）" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 border border-slate-700 text-slate-200 flex items-center justify-center text-[11px] font-bold shrink-0">▶</button>
+      </div>
+
+      <!-- 中央：画面いっぱいの縦スクロール会話スレッド -->
+      <div id="chat-messages-scroll" class="flex-1 overflow-y-auto custom-scroll px-2 sm:px-4 lg:px-6 py-2 min-h-0">
+        <div id="chat-messages-container" class="w-full space-y-3.5 pb-2"></div>
+      </div>
+
+      <!-- 下部：スリムなGemini風 固定チャット入力欄 -->
+      <div class="shrink-0 border-t border-slate-800/70 bg-[#090f1d]/95 backdrop-blur-xl px-2 sm:px-4 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] z-20">
+        <div class="w-full space-y-1">
+          <!-- 新規テーマ作成モードバナー -->
+          <div id="chat-new-root-banner" class="hidden items-center justify-between gap-2 px-3 py-1 rounded-xl bg-emerald-950/75 border border-emerald-500/50 text-emerald-200 text-[11px] font-bold">
+            <span>＋ 新しいテーマ（ルートカード）を作成中</span>
+            <button type="button" id="btn-chat-cancel-new-root" class="px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-200 text-[10px]">解除</button>
+          </div>
+
+          <!-- 添付プレビューバー -->
+          <div id="chat-pending-attachments-bar" class="hidden flex flex-wrap gap-1.5 bg-slate-900/90 border border-slate-800 rounded-xl p-1.5"></div>
+
+          <!-- 入力ボックス -->
+          <form id="chat-input-form" class="bg-slate-900/95 border border-slate-700/85 focus-within:border-cyan-500/75 focus-within:ring-1 focus-within:ring-cyan-500/35 rounded-3xl px-2.5 py-1.5 shadow-xl transition space-y-1">
+            <textarea
+              id="chat-paste-input"
+              rows="1"
+              placeholder="Geminiに続く質問・メモや回答を貼り付け..."
+              class="w-full bg-transparent text-[16px] leading-[1.5] text-slate-100 placeholder-slate-500 px-1.5 py-0.5 resize-none outline-none max-h-36 custom-scroll selectable-text"
+            ></textarea>
+            <div class="flex items-center justify-between gap-1.5 pt-0.5">
+              <div class="flex items-center gap-1 flex-wrap text-[11px]">
+                <div class="flex items-center gap-0.5 bg-slate-950 p-0.5 rounded-xl border border-slate-800">
+                  <button type="button" id="chat-role-btn-ai" class="px-2 py-0.5 rounded-lg bg-emerald-600 text-white font-bold transition">Gemini回答</button>
+                  <button type="button" id="chat-role-btn-user" class="px-2 py-0.5 rounded-lg text-slate-400 hover:text-white font-bold transition">質問・メモ</button>
+                </div>
+                <label class="flex items-center gap-1 text-slate-300 cursor-pointer select-none px-1">
+                  <input type="checkbox" id="chat-chk-auto-split" checked class="rounded accent-cyan-500 w-3.5 h-3.5" />
+                  <span class="hidden sm:inline">見出しで自動分岐</span>
+                  <span class="sm:hidden">自動分岐</span>
+                </label>
+                <label title="画像やPDF・テキストファイルを添付" class="px-2 py-0.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-bold cursor-pointer transition flex items-center gap-1">
+                  <span>📎</span>
+                  <span class="hidden sm:inline">添付</span>
+                  <input type="file" id="chat-input-attach-file" multiple accept="image/*,.pdf,.txt,.md,.csv,.json,.doc,.docx,.xlsx" class="hidden" />
+                </label>
+              </div>
+              <button
+                type="submit"
+                id="btn-chat-submit"
+                class="h-8 px-3.5 rounded-full bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 active:scale-95 text-white text-xs font-bold shadow-md transition shrink-0 flex items-center gap-1"
+              >
+                <span>送信</span>
+                <span>↑</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
   </div>
 
   <!-- モーダル1：履歴リストからの閲覧・添付ファイル詳細モーダル -->
@@ -477,9 +715,31 @@
   const MAX_NODE_H = 1400;
   // カード同士の隙間（遠すぎないコンパクトな距離を保つための余白）
   const COMPACT_GAP = 24;
+  // 低ズームLOD（25%未満でDOMカードを隠しCanvas一括描画へ切替）
+  const LOD_SCALE_THRESHOLD = 0.25;
+  let isLodMode = false;
+  let domDirtyInLod = false;
+  let lodRafId = null;
+  let lodPointerDown = null;
+  let lastLodTap = { nodeId: null, time: 0, x: 0, y: 0 };
 
   let nodes = [];
   let selectedId = null;
+  let viewMode = 'map'; // 'map' | 'chat'
+  let expandedFolderIds = new Set(); // ドロワー内のフォルダ展開状態（初期は収納状態）
+  let chatEditingNodeId = null;
+  let chatEditSnapshot = null;
+  let chatRenderedTreeKey = '';
+  let lastChatTap = { nodeId: null, field: 'body', time: 0, x: 0, y: 0 };
+  let chatPointerDown = null;
+  let suppressChatSelectUntil = 0;
+  let chatSuppressSelectTimer = null;
+  let chatNewRootMode = false;
+  let chatPendingAttachments = [];
+  let chatRole = 'ai';
+  let drawerDragContext = null;
+  let drawerSuppressClickUntil = 0;
+  let drawerAutoScrollTimer = null;
   let activeRole = 'ai';
   let detailNodeId = null;
   let detailSnapshotBeforeEdit = null;
@@ -540,7 +800,7 @@
       parentId: null,
       role: 'user',
       title: '使い方ガイド（親移動で周囲に自動整列・選択ツリー限定整列・角リサイズ）',
-      body: '1. 親カードを1秒長押し移動：親カードを好きな場所へドラッグして離すと、つながっている子カードだけが親のすぐ周囲を囲むように密着整列します（他の独立カードは動きません）。\n2. 別のカード同士をつなぐ・切る：カード下部の「🔗 親とつなぐ」を押してから親にしたいカードをタップすると親子接続できます。切り離すときは「✂ 親解除」を押します。\n3. 選択枝の周囲整列（上部「✺ 周囲整列」）：選択中のカードにつながるツリーだけを周囲にコンパクト整列します。\n4. 角ドラッグでサイズ変更・2回タップでその場編集ができます。',
+      body: '1. 左上の「≡」メニュー：マップ表示／チャット表示（Gemini風の縦スクロール会話UI）の切替ができます。\n2. フォルダ型階層一覧：大タイトルをタップすると収納された子カードが展開されます。1秒長押しして別カードへ移動（フォルダ収納）も可能です。\n3. チャット表示：横スクロール（または◀▶／左右スワイプ）で前の項目に戻っても表示中のカードは畳まず、その位置へ移動するだけです。見出しや本文を2回タップすると画面を切り替えずにその場で編集できます。\n4. 親とつなぐ／親解除はマップ表示のときだけ操作できます。親カードを1秒長押し移動すると子カードが周囲に自動整列します。',
       attachments: [],
       x: 0,
       y: 0,
@@ -692,6 +952,7 @@
 
   async function performUndo() {
     if (inlineEditingId) await finishInlineEdit(false);
+    if (chatEditingNodeId) await finishChatEdit(false);
     if (undoStack.length === 0) return;
     redoStack.push({ nodes: cloneNodesState(nodes), selectedId });
     const prev = undoStack.pop();
@@ -705,6 +966,7 @@
 
   async function performRedo() {
     if (inlineEditingId) await finishInlineEdit(false);
+    if (chatEditingNodeId) await finishChatEdit(false);
     if (redoStack.length === 0) return;
     undoStack.push({ nodes: cloneNodesState(nodes), selectedId });
     const next = redoStack.pop();
@@ -736,6 +998,18 @@
       if (inlineEditingId) {
         const editingNode = nodes.find(n => n.id === inlineEditingId);
         if (editingNode) ensureNodeVisibleAboveKeyboard(editingNode);
+      }
+      if (chatEditingNodeId && viewMode === 'chat') {
+        const scrollBox = document.getElementById('chat-messages-scroll');
+        const activeEl = document.activeElement;
+        if (scrollBox && activeEl && scrollBox.contains(activeEl)) {
+          const boxRect = scrollBox.getBoundingClientRect();
+          const elRect = activeEl.getBoundingClientRect();
+          const bottomLimit = boxRect.bottom - 16;
+          if (elRect.bottom > bottomLimit && elRect.top > boxRect.top + 40) {
+            scrollBox.scrollTop += Math.min(elRect.bottom - bottomLimit, elRect.top - boxRect.top - 16);
+          }
+        }
       }
     };
     window.visualViewport.addEventListener('resize', syncHeight);
@@ -1462,12 +1736,28 @@
       inlineEditingId = null;
       inlineSnapshotBeforeEdit = null;
     }
+    if (chatEditingNodeId === targetId) {
+      chatEditingNodeId = null;
+      chatEditSnapshot = null;
+    }
     const target = nodes.find(item => item.id === targetId);
     if (!target) return;
+    const connectedBefore = getConnectedTreeNodes(targetId);
+    const prevIdx = connectedBefore.findIndex(item => item.id === targetId);
+    const fallbackParentId = target.parentId && nodes.some(item => item.id === target.parentId) ? target.parentId : null;
+
     pushUndoSnapshot();
     nodes.forEach(n => { if (n.parentId === target.id) n.parentId = target.parentId; });
     nodes = nodes.filter(n => n.id !== target.id);
-    if (selectedId === target.id) selectedId = nodes[0]?.id || null;
+
+    if (selectedId === target.id) {
+      if (fallbackParentId && nodes.some(n => n.id === fallbackParentId)) {
+        selectedId = fallbackParentId;
+      } else {
+        const nextCandidate = connectedBefore.find((item, i) => i > prevIdx && item.id !== targetId && nodes.some(n => n.id === item.id));
+        selectedId = nextCandidate ? nextCandidate.id : (nodes[0]?.id || null);
+      }
+    }
     await save();
     renderAll();
     showToast('カードを削除しました（戻すボタンで復元可）');
@@ -1597,7 +1887,7 @@
     const pad = 60;
     const contentW = Math.max(maxX - minX + pad * 2, 360);
     const contentH = Math.max(maxY - minY + pad * 2, 360);
-    const scale = Math.min(Math.max(Math.min(rect.width / contentW, rect.height / contentH), 0.12), 1.0);
+    const scale = Math.min(Math.max(Math.min(rect.width / contentW, rect.height / contentH), 0.08), 1.0);
     view.scale = scale;
     view.x = (rect.width - (maxX - minX) * scale) / 2 - minX * scale;
     view.y = (rect.height - (maxY - minY) * scale) / 2 - minY * scale;
@@ -1613,11 +1903,161 @@
     applyTransform();
   }
 
+  // =========================================================
+  // ツリー構造ヘルパー（フォルダ表示・チャット周回共通）
+  // =========================================================
+  function buildForestData() {
+    const nodeMap = new Map();
+    nodes.forEach(n => nodeMap.set(n.id, n));
+
+    const childrenMap = new Map();
+    const roots = [];
+
+    nodes.forEach(n => {
+      const hasValidParent = n.parentId && nodeMap.has(n.parentId) && n.parentId !== n.id;
+      if (hasValidParent) {
+        if (!childrenMap.has(n.parentId)) childrenMap.set(n.parentId, []);
+        childrenMap.get(n.parentId).push(n);
+      } else {
+        roots.push(n);
+      }
+    });
+
+    // 万が一の循環参照ノードを孤立ルートとして救済
+    const reached = new Set();
+    function mark(id) {
+      if (reached.has(id)) return;
+      reached.add(id);
+      (childrenMap.get(id) || []).forEach(k => mark(k.id));
+    }
+    roots.forEach(r => mark(r.id));
+    nodes.forEach(n => {
+      if (!reached.has(n.id)) {
+        roots.push(n);
+        mark(n.id);
+      }
+    });
+
+    return { nodeMap, childrenMap, roots };
+  }
+
+  function countDescendantsInMap(nodeId, childrenMap, visited = new Set()) {
+    if (visited.has(nodeId)) return 0;
+    visited.add(nodeId);
+    const kids = childrenMap.get(nodeId) || [];
+    let total = 0;
+    kids.forEach(k => {
+      total += 1 + countDescendantsInMap(k.id, childrenMap, visited);
+    });
+    return total;
+  }
+
+  // 選択中カードが属する連結ツリーをルート起点のDFS順で返す（チャット横スクロール周回用）
+  function getConnectedTreeNodes(nodeId) {
+    if (nodes.length === 0) return [];
+    const targetId = (nodeId && nodes.some(n => n.id === nodeId)) ? nodeId : nodes[0].id;
+    const ancestry = getAncestry(targetId);
+    const root = ancestry[0] || nodes.find(n => n.id === targetId);
+    if (!root) return [];
+
+    const { childrenMap } = buildForestData();
+    const list = [];
+    const visited = new Set();
+    function dfs(curr) {
+      if (!curr || visited.has(curr.id)) return;
+      visited.add(curr.id);
+      list.push(curr);
+      const kids = childrenMap.get(curr.id) || [];
+      kids.forEach(k => dfs(k));
+    }
+    dfs(root);
+    return list;
+  }
+
+  // =========================================================
+  // マップ表示 ⇔ チャット（Gemini風縦スクロール）表示 切替
+  // =========================================================
+  async function setViewMode(mode) {
+    if (mode !== 'map' && mode !== 'chat') return;
+    if (viewMode === mode) {
+      updateModeButtonsUI();
+      return;
+    }
+
+    if (inlineEditingId) await finishInlineEdit(false);
+    if (chatEditingNodeId) await finishChatEdit(false);
+    if (mode === 'chat') {
+      cancelLinkToParentMode();
+      closeContextSheet();
+    }
+
+    viewMode = mode;
+    if (mode === 'chat' && !selectedId && nodes.length > 0) {
+      selectedId = nodes[0].id;
+    }
+
+    const mapWs = document.getElementById('map-workspace');
+    const chatView = document.getElementById('chat-view');
+    const btnAutoLayout = document.getElementById('btn-auto-layout');
+    const headerTitle = document.getElementById('header-app-title');
+
+    if (mode === 'chat') {
+      mapWs.classList.add('hidden');
+      mapWs.classList.remove('flex');
+      chatView.classList.remove('hidden');
+      chatView.classList.add('flex');
+      if (btnAutoLayout) btnAutoLayout.classList.add('hidden');
+      if (headerTitle) headerTitle.textContent = 'Geminiチャット履歴';
+    } else {
+      chatView.classList.add('hidden');
+      chatView.classList.remove('flex');
+      mapWs.classList.remove('hidden');
+      mapWs.classList.add('flex');
+      if (btnAutoLayout) btnAutoLayout.classList.remove('hidden');
+      if (headerTitle) headerTitle.textContent = 'Gemini回答整理マップ';
+    }
+
+    updateModeButtonsUI();
+    renderAll();
+
+    if (mode === 'map') {
+      requestAnimationFrame(() => {
+        if (selectedId) {
+          const target = nodes.find(n => n.id === selectedId);
+          if (target) centerOnNode(target);
+        } else if (shouldUseLod()) {
+          scheduleLodDraw();
+        }
+      });
+    } else if (mode === 'chat') {
+      requestAnimationFrame(() => {
+        scrollChatActiveCardIntoView('auto');
+      });
+    }
+  }
+
+  function updateModeButtonsUI() {
+    const btnMap = document.getElementById('btn-mode-map');
+    const btnChat = document.getElementById('btn-mode-chat');
+    if (!btnMap || !btnChat) return;
+    if (viewMode === 'map') {
+      btnMap.className = 'py-2 px-2.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 bg-cyan-600 text-slate-950 shadow-sm';
+      btnChat.className = 'py-2 px-2.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 text-slate-300 hover:text-white hover:bg-slate-800/80';
+    } else {
+      btnChat.className = 'py-2 px-2.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 bg-cyan-600 text-slate-950 shadow-sm';
+      btnMap.className = 'py-2 px-2.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 text-slate-300 hover:text-white hover:bg-slate-800/80';
+    }
+  }
+
+  // =========================================================
+  // ハンバーガーメニュー（ドロワー）：フォルダ型階層ツリー ＆ 1秒長押し移動
+  // =========================================================
   let drawerOpen = false;
   let drawerSearchQuery = '';
 
   function openHistoryDrawer() {
     drawerOpen = true;
+    updateModeButtonsUI();
     renderHistoryDrawer();
     const drawer = document.getElementById('history-drawer');
     const backdrop = document.getElementById('history-drawer-backdrop');
@@ -1626,11 +2066,144 @@
   }
 
   function closeHistoryDrawer() {
+    cancelDrawerDrag();
     drawerOpen = false;
     const drawer = document.getElementById('history-drawer');
     const backdrop = document.getElementById('history-drawer-backdrop');
     if (drawer) drawer.classList.add('-translate-x-full');
     if (backdrop) backdrop.classList.add('hidden');
+  }
+
+  async function navigateToNodeFromDrawer(id) {
+    const target = nodes.find(item => item.id === id);
+    if (!target) return;
+    if (inlineEditingId) await finishInlineEdit(false);
+    if (chatEditingNodeId) await finishChatEdit(false);
+    if (viewMode === 'map') {
+      selectedId = id;
+      renderAll();
+      closeHistoryDrawer();
+      centerOnNode(target);
+    } else {
+      closeHistoryDrawer();
+      await moveChatSelection(id, { scroll: true, behavior: 'smooth' });
+    }
+  }
+
+  function clearDrawerDropHighlights() {
+    document.querySelectorAll('.drawer-drop-target-valid, .drawer-drop-target-invalid').forEach(el => {
+      el.classList.remove('drawer-drop-target-valid', 'drawer-drop-target-invalid');
+    });
+    const rootDz = document.getElementById('drawer-root-dropzone');
+    if (rootDz) rootDz.classList.remove('drawer-root-drop-active');
+  }
+
+  function stopDrawerAutoScroll() {
+    if (drawerAutoScrollTimer) {
+      clearInterval(drawerAutoScrollTimer);
+      drawerAutoScrollTimer = null;
+    }
+  }
+
+  function cancelDrawerDrag() {
+    stopDrawerAutoScroll();
+    if (!drawerDragContext) return;
+    clearTimeout(drawerDragContext.timerId);
+    if (drawerDragContext.rowEl) {
+      drawerDragContext.rowEl.classList.remove('is-drawer-dragging-source');
+    }
+    const ghost = document.getElementById('drawer-drag-ghost');
+    if (ghost) ghost.classList.add('hidden');
+    const rootDz = document.getElementById('drawer-root-dropzone');
+    if (rootDz) rootDz.classList.add('hidden');
+    clearDrawerDropHighlights();
+    drawerDragContext = null;
+  }
+
+  function updateDrawerDropTargetAtPoint(clientX, clientY) {
+    if (!drawerDragContext || !drawerDragContext.isDragging) return;
+    clearDrawerDropHighlights();
+    drawerDragContext.dropTargetId = null;
+    drawerDragContext.dropToRoot = false;
+
+    const ghost = document.getElementById('drawer-drag-ghost');
+    if (ghost) {
+      ghost.style.left = `${Math.min(window.innerWidth - 200, Math.max(8, clientX + 12))}px`;
+      ghost.style.top = `${Math.min(window.innerHeight - 50, Math.max(8, clientY - 22))}px`;
+    }
+
+    const el = document.elementFromPoint(clientX, clientY);
+    if (!el) return;
+
+    const rootDz = el.closest('[data-drawer-drop-root]');
+    if (rootDz) {
+      rootDz.classList.add('drawer-root-drop-active');
+      drawerDragContext.dropToRoot = true;
+      return;
+    }
+
+    const targetRow = el.closest('[data-drawer-drop-id]');
+    if (!targetRow) return;
+    const tid = targetRow.getAttribute('data-drawer-drop-id');
+    if (!tid) return;
+
+    const draggedId = drawerDragContext.nodeId;
+    const descSet = getDescendantIds(draggedId);
+    if (tid === draggedId || descSet.has(tid)) {
+      targetRow.classList.add('drawer-drop-target-invalid');
+      drawerDragContext.dropTargetId = null;
+    } else {
+      targetRow.classList.add('drawer-drop-target-valid');
+      drawerDragContext.dropTargetId = tid;
+    }
+  }
+
+  async function finalizeDrawerDrop() {
+    if (!drawerDragContext) return;
+    const wasDragging = drawerDragContext.isDragging;
+    const draggedId = drawerDragContext.nodeId;
+    const targetId = drawerDragContext.dropTargetId;
+    const toRoot = drawerDragContext.dropToRoot;
+    cancelDrawerDrag();
+
+    if (!wasDragging) return;
+    drawerSuppressClickUntil = Date.now() + 450;
+
+    const draggedNode = nodes.find(n => n.id === draggedId);
+    if (!draggedNode) return;
+
+    if (toRoot) {
+      if (!draggedNode.parentId) {
+        showToast('すでにルート（大タイトル）です', true);
+        return;
+      }
+      pushUndoSnapshot();
+      draggedNode.parentId = null;
+      await save();
+      renderAll();
+      showToast(`「${draggedNode.title || 'カード'}」をルートへ移動しました`);
+      return;
+    }
+
+    if (targetId && targetId !== draggedId) {
+      const targetNode = nodes.find(n => n.id === targetId);
+      if (!targetNode) return;
+      const descSet = getDescendantIds(draggedId);
+      if (descSet.has(targetId)) {
+        showToast('自分の子カードの中へは移動できません', true);
+        return;
+      }
+      if (draggedNode.parentId === targetId) {
+        showToast('すでにそのフォルダの中に入っています', true);
+        return;
+      }
+      pushUndoSnapshot();
+      draggedNode.parentId = targetId;
+      expandedFolderIds.add(targetId);
+      await save();
+      renderAll();
+      showToast(`「${targetNode.title || 'フォルダ'}」の中へ移動しました`);
+    }
   }
 
   function renderHistoryDrawer() {
@@ -1639,75 +2212,1126 @@
     if (!list) return;
     if (badge) badge.textContent = `${nodes.length}件`;
 
-    const q = drawerSearchQuery.trim().toLowerCase();
-    const filtered = q
-      ? nodes.filter(n => ((n.title || '') + '\n' + (n.body || '')).toLowerCase().includes(q))
-      : nodes;
-
-    if (filtered.length === 0) {
-      list.innerHTML = `<p class="text-xs text-slate-500 text-center py-8">${q ? '一致するカードがありません' : 'まだカードがありません'}</p>`;
+    if (nodes.length === 0) {
+      list.innerHTML = '<p class="text-xs text-slate-500 text-center py-8">まだカードがありません</p>';
       return;
     }
 
-    list.innerHTML = filtered.map((n, idx) => {
+    const { nodeMap, childrenMap, roots } = buildForestData();
+    const q = drawerSearchQuery.trim().toLowerCase();
+
+    // 検索中は一致するカードとその祖先だけ表示＆自動展開
+    let visibleIds = null;
+    let searchAutoExpand = new Set();
+    if (q) {
+      visibleIds = new Set();
+      nodes.forEach(n => {
+        if (((n.title || '') + '\n' + (n.body || '')).toLowerCase().includes(q)) {
+          visibleIds.add(n.id);
+          let curr = n.parentId ? nodeMap.get(n.parentId) : null;
+          const seen = new Set();
+          while (curr && !seen.has(curr.id)) {
+            seen.add(curr.id);
+            visibleIds.add(curr.id);
+            searchAutoExpand.add(curr.id);
+            curr = curr.parentId ? nodeMap.get(curr.parentId) : null;
+          }
+        }
+      });
+      if (visibleIds.size === 0) {
+        list.innerHTML = '<p class="text-xs text-slate-500 text-center py-8">一致するカードがありません</p>';
+        return;
+      }
+    }
+
+    const rowsHtml = [];
+    const visitedRender = new Set();
+
+    function appendNodeRow(n, depth) {
+      if (!n || visitedRender.has(n.id)) return;
+      if (visibleIds && !visibleIds.has(n.id)) return;
+      visitedRender.add(n.id);
+
+      const kids = (childrenMap.get(n.id) || []).filter(k => !visibleIds || visibleIds.has(k.id));
+      const allKidsCount = countDescendantsInMap(n.id, childrenMap);
+      const hasChildren = (childrenMap.get(n.id) || []).length > 0;
+      const isExpanded = q ? searchAutoExpand.has(n.id) : expandedFolderIds.has(n.id);
       const isSelected = n.id === selectedId;
       const isAI = n.role === 'ai';
       const titleText = n.title || makeAutoTitle(n.body || '無題');
-      const roleBadge = isAI
-        ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0">AI</span>'
-        : '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 shrink-0">質問</span>';
-      return `
-        <button type="button" data-drawer-node-id="${n.id}" class="w-full text-left px-3 py-2.5 rounded-xl border transition flex items-center gap-2 ${
-          isSelected
-            ? 'bg-cyan-950/70 border-cyan-500/70 text-cyan-100 shadow-sm'
-            : 'bg-slate-950/40 border-transparent hover:bg-slate-800/80 hover:border-slate-700 text-slate-200'
-        }">
-          <span class="text-[10px] font-mono text-slate-500 w-5 shrink-0 text-right">${idx + 1}</span>
-          ${roleBadge}
-          <span class="text-xs font-medium truncate flex-1">${escapeHtml(titleText)}</span>
-        </button>
-      `;
-    }).join('');
+      const isRootLevel = depth === 0;
 
-    list.querySelectorAll('[data-drawer-node-id]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const id = btn.getAttribute('data-drawer-node-id');
-        const target = nodes.find(item => item.id === id);
-        if (!target) return;
-        selectedId = id;
-        renderAll();
-        centerOnNode(target);
-        closeHistoryDrawer();
+      const indentPx = Math.min(depth * 14, 70);
+      const guideLine = depth > 0
+        ? `style="padding-left:${8 + indentPx}px;"`
+        : 'style="padding-left:8px;"';
+
+      const roleBadge = isAI
+        ? '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0">AI</span>'
+        : '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 shrink-0">質問</span>';
+
+      const chevronHtml = hasChildren
+        ? `<span class="w-4 h-4 flex items-center justify-center text-[10px] text-slate-400 shrink-0 transition-transform ${isExpanded ? 'rotate-90 text-cyan-300' : ''}">▶</span>`
+        : `<span class="w-4 h-4 flex items-center justify-center text-[10px] text-slate-600 shrink-0">•</span>`;
+
+      const folderCountBadge = hasChildren
+        ? `<span class="text-[9px] font-mono px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700/80 shrink-0" title="収納中の子孫カード数">${allKidsCount}</span>`
+        : '';
+
+      const openBtnHtml = hasChildren
+        ? `<button type="button" data-drawer-open-id="${n.id}" title="このカードを開く" class="px-2 py-1 rounded-lg bg-slate-800/90 hover:bg-cyan-600 hover:text-slate-950 text-cyan-300 text-[10px] font-bold border border-slate-700/80 transition shrink-0">開く</button>`
+        : '';
+
+      const treeBar = depth > 0
+        ? `<span class="absolute top-0 bottom-0 border-l border-slate-700/70" style="left:${Math.max(12, indentPx)}px;"></span>`
+        : '';
+
+      rowsHtml.push(`
+        <div
+          data-drawer-drop-id="${n.id}"
+          data-drawer-has-kids="${hasChildren ? '1' : '0'}"
+          ${guideLine}
+          class="drawer-item-row relative w-full pr-2 py-2 rounded-xl border transition flex items-center gap-1.5 cursor-pointer ${
+            isSelected
+              ? 'bg-cyan-950/75 border-cyan-500/70 text-cyan-100 shadow-sm'
+              : isRootLevel
+                ? 'bg-slate-950/70 border-slate-800/90 hover:bg-slate-800/85 text-slate-100'
+                : 'bg-slate-950/35 border-transparent hover:bg-slate-800/70 hover:border-slate-700/70 text-slate-200'
+          }"
+        >
+          ${treeBar}
+          ${chevronHtml}
+          ${roleBadge}
+          <span class="text-xs ${isRootLevel ? 'font-bold' : 'font-medium'} truncate flex-1">${escapeHtml(titleText)}</span>
+          ${folderCountBadge}
+          ${openBtnHtml}
+        </div>
+      `);
+
+      if (hasChildren && isExpanded) {
+        kids.forEach(k => appendNodeRow(k, depth + 1));
+      }
+    }
+
+    roots.forEach(r => appendNodeRow(r, 0));
+    list.innerHTML = rowsHtml.join('');
+
+    // 各行のイベント登録：
+    // ・親カード行タップ → 子カードの展開／収納トグル
+    // ・「開く」ボタン → そのカードへ移動＆ドロワー閉じる
+    // ・子なしカード行タップ → そのカードへ移動＆ドロワー閉じる
+    // ・1秒長押し → フォルダのように別カードへ移動（ドラッグ＆ドロップ）
+    list.querySelectorAll('[data-drawer-open-id]').forEach(btn => {
+      btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (Date.now() < drawerSuppressClickUntil) return;
+        const id = btn.getAttribute('data-drawer-open-id');
+        navigateToNodeFromDrawer(id);
+      });
+    });
+
+    list.querySelectorAll('[data-drawer-drop-id]').forEach(row => {
+      const id = row.getAttribute('data-drawer-drop-id');
+      const hasKids = row.getAttribute('data-drawer-has-kids') === '1';
+
+      row.addEventListener('click', (e) => {
+        if (e.target.closest('[data-drawer-open-id]')) return;
+        if (Date.now() < drawerSuppressClickUntil) return;
+        if (hasKids) {
+          if (expandedFolderIds.has(id)) expandedFolderIds.delete(id);
+          else expandedFolderIds.add(id);
+          renderHistoryDrawer();
+        } else {
+          navigateToNodeFromDrawer(id);
+        }
+      });
+
+      row.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('[data-drawer-open-id]')) return;
+        if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+        const nodeObj = nodes.find(n => n.id === id);
+        if (!nodeObj) return;
+
+        cancelDrawerDrag();
+        const timerId = setTimeout(() => {
+          if (!drawerDragContext || drawerDragContext.pointerId !== e.pointerId || drawerDragContext.cancelledForScroll) return;
+          drawerDragContext.isDragging = true;
+          row.classList.add('is-drawer-dragging-source');
+          const ghost = document.getElementById('drawer-drag-ghost');
+          if (ghost) {
+            ghost.textContent = `📁 ${nodeObj.title || 'カード'}`;
+            ghost.style.left = `${Math.min(window.innerWidth - 200, Math.max(8, e.clientX + 12))}px`;
+            ghost.style.top = `${Math.min(window.innerHeight - 50, Math.max(8, e.clientY - 22))}px`;
+            ghost.classList.remove('hidden');
+          }
+          const rootDz = document.getElementById('drawer-root-dropzone');
+          if (rootDz) rootDz.classList.remove('hidden');
+          if (navigator.vibrate) {
+            try { navigator.vibrate(35); } catch (err) {}
+          }
+          showToast('移動先のフォルダ（カード）の上で離してください');
+
+          // 端へドラッグしたときの自動スクロール
+          stopDrawerAutoScroll();
+          drawerAutoScrollTimer = setInterval(() => {
+            if (!drawerDragContext || !drawerDragContext.isDragging) return;
+            const listEl = document.getElementById('drawer-card-list');
+            if (!listEl) return;
+            const r = listEl.getBoundingClientRect();
+            const y = drawerDragContext.lastClientY;
+            if (y < r.top + 48) listEl.scrollTop -= 12;
+            else if (y > r.bottom - 48) listEl.scrollTop += 12;
+          }, 30);
+        }, 1000);
+
+        drawerDragContext = {
+          pointerId: e.pointerId,
+          nodeId: id,
+          rowEl: row,
+          startX: e.clientX,
+          startY: e.clientY,
+          lastClientX: e.clientX,
+          lastClientY: e.clientY,
+          isDragging: false,
+          cancelledForScroll: false,
+          dropTargetId: null,
+          dropToRoot: false,
+          timerId
+        };
       });
     });
   }
 
+  // =========================================================
+  // チャットUI（Gemini風 縦スクロール会話 ＋ 周回型横スクロール履歴）
+  // =========================================================
+  // 連結ツリー全体を畳まずに選択＆スクロール位置だけを移動する
+  async function moveChatSelection(nextId, { scroll = true, behavior = 'smooth' } = {}) {
+    if (!nextId || !nodes.some(n => n.id === nextId)) return;
+    if (chatEditingNodeId && chatEditingNodeId !== nextId) {
+      await finishChatEdit(false);
+    }
+
+    const connected = getConnectedTreeNodes(nextId);
+    const treeKey = connected.map(n => n.id).join('|');
+    const container = document.getElementById('chat-messages-container');
+    const strip = document.getElementById('chat-connected-strip');
+    const counter = document.getElementById('chat-pos-counter');
+
+    // 別ツリーへ移動したとき、または未描画のときだけ再描画する
+    if (!container || treeKey !== chatRenderedTreeKey || !container.querySelector(`[data-chat-msg-id="${nextId}"]`)) {
+      selectedId = nextId;
+      renderChatView();
+      if (drawerOpen) renderHistoryDrawer();
+      if (scroll) requestAnimationFrame(() => scrollChatActiveCardIntoView(behavior));
+      return;
+    }
+
+    selectedId = nextId;
+    const activeIdx = Math.max(0, connected.findIndex(n => n.id === nextId));
+    if (counter) counter.textContent = `${activeIdx + 1}/${connected.length}`;
+
+    // カードのアクティブ表示のみ切り替え（畳まない・再描画しない）
+    container.querySelectorAll('article[data-chat-msg-id]').forEach(el => {
+      const id = el.getAttribute('data-chat-msg-id');
+      const isAct = id === nextId;
+      el.setAttribute('data-chat-msg-active', isAct ? '1' : '0');
+      const surface = el.querySelector('[data-chat-surface]');
+      if (!surface) return;
+      const role = el.getAttribute('data-chat-role');
+      if (role === 'ai') {
+        surface.classList.toggle('chat-msg-active', isAct);
+      } else {
+        surface.classList.toggle('bg-sky-950/80', isAct);
+        surface.classList.toggle('ring-1', isAct);
+        surface.classList.toggle('ring-cyan-400/55', isAct);
+        surface.classList.toggle('bg-[#1b273a]', !isAct);
+      }
+    });
+
+    // 上部横スクロールバーの選択状態のみ切り替え
+    if (strip) {
+      strip.querySelectorAll('[data-chat-strip-id]').forEach(btn => {
+        const isAct = btn.getAttribute('data-chat-strip-id') === nextId;
+        btn.setAttribute('data-chat-strip-active', isAct ? '1' : '0');
+        btn.className = `snap-center shrink-0 max-w-[180px] px-2 py-1 rounded-lg border text-[11px] font-semibold transition flex items-center gap-1.5 ${
+          isAct
+            ? 'bg-cyan-600 text-slate-950 border-cyan-300 shadow-sm'
+            : 'bg-slate-950/80 text-slate-200 border-slate-700/80 hover:bg-slate-800'
+        }`;
+        const numEl = btn.querySelector('[data-chat-strip-num]');
+        if (numEl) numEl.className = `font-mono text-[10px] ${isAct ? 'text-slate-900 font-bold' : 'text-slate-400'}`;
+        const dotEl = btn.querySelector('[data-chat-strip-dot]');
+        if (dotEl) {
+          const isAI = btn.getAttribute('data-chat-strip-role') === 'ai';
+          dotEl.className = `w-1.5 h-1.5 rounded-full shrink-0 ${isAct ? 'bg-slate-950' : (isAI ? 'bg-emerald-400' : 'bg-sky-400')}`;
+        }
+      });
+    }
+
+    if (drawerOpen) renderHistoryDrawer();
+    if (scroll) requestAnimationFrame(() => scrollChatActiveCardIntoView(behavior));
+  }
+
+  async function cycleConnectedCard(delta) {
+    const connected = getConnectedTreeNodes(selectedId);
+    if (connected.length === 0) return;
+    if (connected.length === 1) {
+      showToast('繋がっているカードは1枚だけです', true);
+      return;
+    }
+    const currIdx = Math.max(0, connected.findIndex(n => n.id === selectedId));
+    let nextIdx = currIdx + delta;
+    let wrappedToStart = false;
+    let wrappedToEnd = false;
+
+    if (nextIdx >= connected.length) {
+      nextIdx = 0; // 端っこ→最小（最初）のカードに戻る周回
+      wrappedToStart = true;
+    } else if (nextIdx < 0) {
+      nextIdx = connected.length - 1; // 先頭→末尾へ戻る周回
+      wrappedToEnd = true;
+    }
+
+    await moveChatSelection(connected[nextIdx].id, { scroll: true, behavior: 'smooth' });
+
+    if (wrappedToStart) showToast(`最初のカード（#1）に戻りました`);
+    else if (wrappedToEnd) showToast(`最後のカード（#${connected.length}）へ移動しました`);
+  }
+
+  function scrollChatActiveCardIntoView(behavior = 'smooth') {
+    const strip = document.getElementById('chat-connected-strip');
+    const activeChip = strip ? strip.querySelector('[data-chat-strip-active="1"]') : null;
+    if (strip && activeChip) {
+      const sRect = strip.getBoundingClientRect();
+      const cRect = activeChip.getBoundingClientRect();
+      const targetLeft = strip.scrollLeft + (cRect.left - sRect.left) - (strip.clientWidth / 2) + (cRect.width / 2);
+      strip.scrollTo({ left: Math.max(0, targetLeft), behavior });
+    }
+    const scrollBox = document.getElementById('chat-messages-scroll');
+    const activeMsg = scrollBox ? scrollBox.querySelector('[data-chat-msg-active="1"]') : null;
+    if (scrollBox && activeMsg) {
+      const bRect = scrollBox.getBoundingClientRect();
+      const mRect = activeMsg.getBoundingClientRect();
+      const targetTop = scrollBox.scrollTop + (mRect.top - bRect.top) - 6;
+      scrollBox.scrollTo({ top: Math.max(0, targetTop), behavior });
+    }
+  }
+
+  function renderChatPendingAttachments() {
+    const bar = document.getElementById('chat-pending-attachments-bar');
+    if (!bar) return;
+    if (chatPendingAttachments.length === 0) {
+      bar.classList.add('hidden');
+      bar.innerHTML = '';
+      return;
+    }
+    bar.classList.remove('hidden');
+    bar.innerHTML = chatPendingAttachments.map((att, idx) => {
+      const isImg = att.type && att.type.startsWith('image/');
+      return `
+        <div class="flex items-center gap-1.5 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-slate-200 max-w-[180px]">
+          <span>${isImg ? '🖼️' : '📄'}</span>
+          <span class="truncate">${escapeHtml(att.name)}</span>
+          <button type="button" data-rm-chat-pending="${idx}" class="text-rose-400 hover:text-rose-300 font-bold ml-1">✕</button>
+        </div>
+      `;
+    }).join('');
+
+    bar.querySelectorAll('[data-rm-chat-pending]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const i = Number(btn.getAttribute('data-rm-chat-pending'));
+        chatPendingAttachments.splice(i, 1);
+        renderChatPendingAttachments();
+      });
+    });
+  }
+
+  function setChatNewRootMode(enabled) {
+    chatNewRootMode = !!enabled;
+    const banner = document.getElementById('chat-new-root-banner');
+    const input = document.getElementById('chat-paste-input');
+    if (!banner || !input) return;
+    if (chatNewRootMode) {
+      banner.classList.remove('hidden');
+      banner.classList.add('flex');
+      input.placeholder = '新しいテーマの最初の質問・メモやGemini回答を入力...';
+      setTimeout(() => input.focus(), 60);
+    } else {
+      banner.classList.add('hidden');
+      banner.classList.remove('flex');
+      input.placeholder = 'Geminiに続く質問・メモや回答を貼り付け...';
+    }
+  }
+
+  function buildChatActionBarHtml(nodeId, isAI, isEditing) {
+    if (isEditing) {
+      return `
+        <div data-chat-action-bar="${nodeId}" class="flex items-center ${isAI ? 'justify-start' : 'justify-end'} gap-2 mt-1.5">
+          <button type="button" data-chat-save-edit="${nodeId}" class="px-3 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-[12px] font-bold transition">✓ 完了</button>
+          <button type="button" data-chat-cancel-edit="${nodeId}" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[12px] font-semibold border border-slate-700 transition">キャンセル</button>
+        </div>`;
+    }
+    return `
+      <div data-chat-action-bar="${nodeId}" class="flex items-center ${isAI ? 'justify-start' : 'justify-end'} gap-1 flex-wrap mt-1">
+        <button type="button" data-chat-copy="${nodeId}" title="このカードをコピー" class="px-2 py-0.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-slate-100 text-[12px] font-medium transition flex items-center gap-1">
+          <span>📋</span><span>コピー</span>
+        </button>
+        <button type="button" data-chat-delete="${nodeId}" title="このカードを削除" class="px-2 py-0.5 rounded-lg hover:bg-rose-950/80 text-slate-400 hover:text-rose-300 text-[12px] font-medium transition flex items-center gap-1">
+          <span>🗑️</span><span>削除</span>
+        </button>
+        <button type="button" data-chat-handoff="${nodeId}" title="この枝の文脈をまとめてGeminiで続きを質問" class="px-2.5 py-0.5 rounded-lg bg-cyan-950/55 hover:bg-cyan-900/75 text-cyan-300 border border-cyan-700/40 text-[12px] font-semibold transition flex items-center gap-1">
+          <span>✨</span><span>Geminiで続き</span>
+        </button>
+      </div>`;
+  }
+
+  function autoResizeTextareaEl(el) {
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }
+
+  function bindChatActionButtons(scopeEl) {
+    scopeEl.querySelectorAll('[data-chat-copy]').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const id = btn.getAttribute('data-chat-copy');
+        const target = nodes.find(n => n.id === id);
+        if (!target) return;
+        await copyTextSafe(`${target.title ? target.title + '\n\n' : ''}${target.body}`);
+        showToast('コピーしました');
+      });
+    });
+
+    scopeEl.querySelectorAll('[data-chat-save-edit]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        finishChatEdit(true);
+      });
+    });
+
+    scopeEl.querySelectorAll('[data-chat-cancel-edit]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        cancelChatEdit();
+      });
+    });
+
+    scopeEl.querySelectorAll('[data-chat-delete]').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await deleteSingleNode(btn.getAttribute('data-chat-delete'));
+      });
+    });
+
+    scopeEl.querySelectorAll('[data-chat-handoff]').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await openHandoffModal(btn.getAttribute('data-chat-handoff'));
+      });
+    });
+  }
+
+  // テキスト選択の解除（編集欄フォーカス後の遅延解除ではユーザーの選択操作を妨げない）
+  function clearTextSelection({ onlyNonEditor = false } = {}) {
+    try {
+      const sel = window.getSelection ? window.getSelection() : null;
+      if (!sel || sel.rangeCount === 0) return;
+      if (onlyNonEditor) {
+        const active = document.activeElement;
+        if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
+          const text = sel.toString();
+          if (!text) return;
+          if (typeof active.selectionStart === 'number' && active.selectionStart !== active.selectionEnd) {
+            return;
+          }
+        }
+      }
+      sel.removeAllRanges();
+    } catch (_) {}
+  }
+
+  function applyChatSuppressSelect(durationMs = 520) {
+    const container = document.getElementById('chat-messages-container');
+    suppressChatSelectUntil = Math.max(suppressChatSelectUntil, Date.now() + durationMs);
+    if (container) container.classList.add('chat-suppress-select');
+    clearTimeout(chatSuppressSelectTimer);
+    chatSuppressSelectTimer = setTimeout(() => {
+      if (Date.now() >= suppressChatSelectUntil) {
+        const el = document.getElementById('chat-messages-container');
+        if (el) el.classList.remove('chat-suppress-select');
+      }
+    }, durationMs + 20);
+  }
+
+  function releaseChatSuppressSelect() {
+    clearTimeout(chatSuppressSelectTimer);
+    chatSuppressSelectTimer = null;
+    suppressChatSelectUntil = 0;
+    const container = document.getElementById('chat-messages-container');
+    if (container) container.classList.remove('chat-suppress-select');
+  }
+
+  // 画面を切り替えず・スクロール位置を動かさず、該当カード内だけをその場編集状態にする
+  async function startChatEdit(nodeId, focusField = 'body') {
+    if (chatEditingNodeId === nodeId) return;
+    applyChatSuppressSelect(520);
+    clearTextSelection();
+    if (chatEditingNodeId && chatEditingNodeId !== nodeId) {
+      finishChatEdit(false); // 同期部分のDOM復元・解除を先に通し、ユーザートークンを保持
+      applyChatSuppressSelect(520);
+      clearTextSelection();
+    }
+    const target = nodes.find(n => n.id === nodeId);
+    const article = document.querySelector(`#chat-messages-container article[data-chat-msg-id="${nodeId}"]`);
+    if (!target || !article) {
+      releaseChatSuppressSelect();
+      return;
+    }
+
+    const isAI = target.role === 'ai';
+    const scrollBox = document.getElementById('chat-messages-scroll');
+    const prevScrollTop = scrollBox ? scrollBox.scrollTop : 0;
+
+    chatEditingNodeId = nodeId;
+    chatEditSnapshot = cloneNodesState(nodes);
+
+    // 選択強調もそのまま同期
+    if (selectedId !== nodeId) {
+      selectedId = nodeId;
+      const connected = getConnectedTreeNodes(nodeId);
+      const activeIdx = Math.max(0, connected.findIndex(n => n.id === nodeId));
+      const counter = document.getElementById('chat-pos-counter');
+      if (counter) counter.textContent = `${activeIdx + 1}/${connected.length}`;
+      const strip = document.getElementById('chat-connected-strip');
+      if (strip) {
+        strip.querySelectorAll('[data-chat-strip-id]').forEach(btn => {
+          const isAct = btn.getAttribute('data-chat-strip-id') === nodeId;
+          btn.setAttribute('data-chat-strip-active', isAct ? '1' : '0');
+          btn.className = `snap-center shrink-0 max-w-[180px] px-2 py-1 rounded-lg border text-[11px] font-semibold transition flex items-center gap-1.5 ${
+            isAct
+              ? 'bg-cyan-600 text-slate-950 border-cyan-300 shadow-sm'
+              : 'bg-slate-950/80 text-slate-200 border-slate-700/80 hover:bg-slate-800'
+          }`;
+          const numEl = btn.querySelector('[data-chat-strip-num]');
+          if (numEl) numEl.className = `font-mono text-[10px] ${isAct ? 'text-slate-900 font-bold' : 'text-slate-400'}`;
+          const dotEl = btn.querySelector('[data-chat-strip-dot]');
+          if (dotEl) {
+            const dotAI = btn.getAttribute('data-chat-strip-role') === 'ai';
+            dotEl.className = `w-1.5 h-1.5 rounded-full shrink-0 ${isAct ? 'bg-slate-950' : (dotAI ? 'bg-emerald-400' : 'bg-sky-400')}`;
+          }
+        });
+      }
+    }
+
+    const surface = article.querySelector('[data-chat-surface]');
+    if (surface) surface.classList.add('chat-msg-editing');
+
+    // 見出しを同じ位置・透過の input に差し替え
+    const titleSlot = article.querySelector('[data-chat-title-slot]');
+    if (titleSlot) {
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.value = target.title || '';
+      inp.placeholder = isAI ? '見出し' : '見出し（任意）';
+      inp.setAttribute('data-chat-edit-title', nodeId);
+      inp.className = isAI ? 'chat-title-editor selectable-text' : 'chat-user-title-editor selectable-text';
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); cancelChatEdit(); }
+        else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); finishChatEdit(true); }
+      });
+      titleSlot.innerHTML = '';
+      titleSlot.classList.remove('hidden');
+      titleSlot.appendChild(inp);
+    }
+
+    // 本文を同じフォント・行高・高さの透過 textarea に差し替え
+    const bodySlot = article.querySelector('[data-chat-body-slot]');
+    let bodyArea = null;
+    if (bodySlot) {
+      const rect = bodySlot.getBoundingClientRect();
+      bodyArea = document.createElement('textarea');
+      bodyArea.value = target.body || '';
+      bodyArea.rows = 1;
+      bodyArea.setAttribute('data-chat-edit-body', nodeId);
+      bodyArea.className = 'chat-body-editor selectable-text';
+      bodyArea.style.minHeight = `${Math.max(26, Math.round(rect.height))}px`;
+      bodyArea.addEventListener('input', () => autoResizeTextareaEl(bodyArea));
+      bodyArea.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); cancelChatEdit(); }
+        else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); finishChatEdit(true); }
+      });
+      bodySlot.innerHTML = '';
+      bodySlot.appendChild(bodyArea);
+      autoResizeTextareaEl(bodyArea);
+    }
+
+    // アクションバーを「完了 / キャンセル」に差し替え
+    const barEl = article.querySelector(`[data-chat-action-bar="${nodeId}"]`);
+    if (barEl) {
+      barEl.outerHTML = buildChatActionBarHtml(nodeId, isAI, true);
+      const newBar = article.querySelector(`[data-chat-action-bar="${nodeId}"]`);
+      if (newBar) bindChatActionButtons(newBar);
+    }
+
+    if (scrollBox) scrollBox.scrollTop = prevScrollTop;
+
+    clearTextSelection();
+
+    const focusTarget = focusField === 'title'
+      ? article.querySelector(`[data-chat-edit-title="${nodeId}"]`)
+      : bodyArea;
+    if (focusTarget) {
+      focusTarget.focus({ preventScroll: true });
+      const len = focusTarget.value.length;
+      if (focusTarget.setSelectionRange) focusTarget.setSelectionRange(len, len);
+    }
+
+    // ダブルタップ直後にブラウザが遅延生成する不要な選択範囲を解除
+    requestAnimationFrame(() => clearTextSelection({ onlyNonEditor: true }));
+    setTimeout(() => clearTextSelection({ onlyNonEditor: true }), 60);
+    setTimeout(() => clearTextSelection({ onlyNonEditor: true }), 180);
+  }
+
+  function restoreChatCardViewInPlace(nodeId, target) {
+    const article = document.querySelector(`#chat-messages-container article[data-chat-msg-id="${nodeId}"]`);
+    if (!article || !target) return;
+    const isAI = target.role === 'ai';
+    const scrollBox = document.getElementById('chat-messages-scroll');
+    const prevScrollTop = scrollBox ? scrollBox.scrollTop : 0;
+
+    const surface = article.querySelector('[data-chat-surface]');
+    if (surface) surface.classList.remove('chat-msg-editing');
+
+    const titleSlot = article.querySelector('[data-chat-title-slot]');
+    if (titleSlot) {
+      if (isAI) {
+        titleSlot.innerHTML = `<h3 class="chat-title-text text-slate-100 truncate selectable-text">${escapeHtml(target.title || '無題')}</h3>`;
+        titleSlot.classList.remove('hidden');
+      } else if (target.title) {
+        titleSlot.innerHTML = `<span class="text-[12px] font-semibold text-sky-200/90 truncate block selectable-text">${escapeHtml(target.title)}</span>`;
+        titleSlot.classList.remove('hidden');
+      } else {
+        titleSlot.innerHTML = '';
+        titleSlot.classList.add('hidden');
+      }
+    }
+
+    const bodySlot = article.querySelector('[data-chat-body-slot]');
+    if (bodySlot) {
+      bodySlot.innerHTML = `<div class="chat-body-text selectable-text">${escapeHtml(target.body || '')}</div>`;
+    }
+
+    const barEl = article.querySelector(`[data-chat-action-bar="${nodeId}"]`);
+    if (barEl) {
+      barEl.outerHTML = buildChatActionBarHtml(nodeId, isAI, false);
+      const newBar = article.querySelector(`[data-chat-action-bar="${nodeId}"]`);
+      if (newBar) bindChatActionButtons(newBar);
+    }
+
+    // 横スクロールバー側のタイトル表示も同期
+    const chipTitle = document.querySelector(`#chat-connected-strip [data-chat-strip-id="${nodeId}"] [data-chat-strip-title]`);
+    if (chipTitle) chipTitle.textContent = target.title || makeAutoTitle(target.body || '無題');
+
+    // 他カードの分岐元ラベルも同期
+    document.querySelectorAll(`[data-chat-branch-parent="${nodeId}"]`).forEach(el => {
+      const idxLabel = el.getAttribute('data-chat-branch-parent-num') || '';
+      el.textContent = `↳ 分岐元: #${idxLabel} ${target.title || makeAutoTitle(target.body || '無題')}`;
+    });
+
+    if (scrollBox) scrollBox.scrollTop = prevScrollTop;
+  }
+
+  async function finishChatEdit(showNotification = false) {
+    if (!chatEditingNodeId) return;
+    const eid = chatEditingNodeId;
+    const snapshot = chatEditSnapshot;
+    const target = nodes.find(n => n.id === eid);
+    const titleEl = document.querySelector(`#chat-messages-container [data-chat-edit-title="${eid}"]`);
+    const bodyEl = document.querySelector(`#chat-messages-container [data-chat-edit-body="${eid}"]`);
+
+    // 多重実行防止のため同期的に解除・DOM復元してから非同期保存する
+    chatEditingNodeId = null;
+    chatEditSnapshot = null;
+    releaseChatSuppressSelect();
+
+    if (target) {
+      if (titleEl) target.title = target.role === 'ai' ? (titleEl.value.trim() || '無題') : titleEl.value.trim();
+      if (bodyEl) target.body = bodyEl.value;
+      restoreChatCardViewInPlace(eid, target);
+    }
+
+    if (snapshot && JSON.stringify(snapshot) !== JSON.stringify(nodes)) {
+      pushUndoSnapshot(snapshot);
+    }
+    await save();
+    if (drawerOpen) renderHistoryDrawer();
+    if (showNotification) showToast('編集を保存しました');
+  }
+
+  function cancelChatEdit() {
+    if (!chatEditingNodeId) return;
+    const eid = chatEditingNodeId;
+    const snapshot = chatEditSnapshot;
+    chatEditingNodeId = null;
+    chatEditSnapshot = null;
+    releaseChatSuppressSelect();
+
+    if (snapshot) {
+      nodes = snapshot.map(normalizeNode);
+    }
+    const target = nodes.find(n => n.id === eid);
+    if (target) restoreChatCardViewInPlace(eid, target);
+  }
+
+  function renderChatView() {
+    const strip = document.getElementById('chat-connected-strip');
+    const counter = document.getElementById('chat-pos-counter');
+    const container = document.getElementById('chat-messages-container');
+    if (!strip || !container) return;
+
+    if (nodes.length === 0) {
+      chatRenderedTreeKey = '';
+      strip.innerHTML = '<span class="text-xs text-slate-500 px-2">カードなし</span>';
+      if (counter) counter.textContent = '0/0';
+      container.innerHTML = `
+        <div class="text-center py-16 space-y-3">
+          <p class="text-3xl">💬</p>
+          <p class="text-base font-bold text-slate-200">まだ会話カードがありません</p>
+          <p class="text-sm text-slate-400">下の入力欄から最初の質問やGeminiの回答を追加してください。</p>
+        </div>
+      `;
+      return;
+    }
+
+    if (!selectedId || !nodes.some(n => n.id === selectedId)) {
+      selectedId = nodes[0].id;
+    }
+
+    // 1. 連結ツリー全体を取得し、上部横スクロールバーと1対1で対応させる（戻っても畳まない）
+    const connected = getConnectedTreeNodes(selectedId);
+    chatRenderedTreeKey = connected.map(n => n.id).join('|');
+    const indexById = new Map(connected.map((n, i) => [n.id, i + 1]));
+    const activeIdx = Math.max(0, connected.findIndex(n => n.id === selectedId));
+    if (counter) counter.textContent = `${activeIdx + 1}/${connected.length}`;
+
+    const stripChips = connected.map((n, idx) => {
+      const isActive = n.id === selectedId;
+      const isAI = n.role === 'ai';
+      const shortTitle = n.title || makeAutoTitle(n.body || '無題');
+      return `
+        <button
+          type="button"
+          data-chat-strip-id="${n.id}"
+          data-chat-strip-role="${isAI ? 'ai' : 'user'}"
+          data-chat-strip-active="${isActive ? '1' : '0'}"
+          class="snap-center shrink-0 max-w-[180px] px-2 py-1 rounded-lg border text-[11px] font-semibold transition flex items-center gap-1.5 ${
+            isActive
+              ? 'bg-cyan-600 text-slate-950 border-cyan-300 shadow-sm'
+              : 'bg-slate-950/80 text-slate-200 border-slate-700/80 hover:bg-slate-800'
+          }"
+        >
+          <span data-chat-strip-num class="font-mono text-[10px] ${isActive ? 'text-slate-900 font-bold' : 'text-slate-400'}">${idx + 1}</span>
+          <span data-chat-strip-dot class="w-1.5 h-1.5 rounded-full shrink-0 ${isActive ? 'bg-slate-950' : (isAI ? 'bg-emerald-400' : 'bg-sky-400')}"></span>
+          <span data-chat-strip-title class="truncate">${escapeHtml(shortTitle)}</span>
+        </button>
+      `;
+    });
+
+    if (connected.length > 1) {
+      stripChips.push(`
+        <button
+          type="button"
+          data-chat-wrap-start="1"
+          title="最初のカード（#1）へ戻る"
+          class="snap-center shrink-0 px-2 py-1 rounded-lg border border-dashed border-cyan-500/60 bg-cyan-950/40 hover:bg-cyan-900/60 text-cyan-200 text-[11px] font-bold transition flex items-center gap-1"
+        >
+          <span>↻</span>
+          <span>#1へ</span>
+        </button>
+      `);
+    }
+
+    strip.innerHTML = stripChips.join('');
+
+    strip.querySelectorAll('[data-chat-strip-id]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-chat-strip-id');
+        moveChatSelection(id, { scroll: true, behavior: 'smooth' });
+      });
+    });
+
+    const wrapBtn = strip.querySelector('[data-chat-wrap-start]');
+    if (wrapBtn) {
+      wrapBtn.addEventListener('click', async () => {
+        await moveChatSelection(connected[0].id, { scroll: true, behavior: 'smooth' });
+        showToast('最初のカード（#1）に戻りました');
+      });
+    }
+
+    // 2. 縦スクロール会話スレッド（連結ツリー全体を畳まずそのまま表示）
+    const msgsHtml = connected.map((n, idx) => {
+      const isAI = n.role === 'ai';
+      const isActive = n.id === selectedId;
+      const atts = Array.isArray(n.attachments) ? n.attachments : [];
+      const prevNode = idx > 0 ? connected[idx - 1] : null;
+      const isBranchJump = prevNode && n.parentId && n.parentId !== prevNode.id && indexById.has(n.parentId);
+      const branchParent = isBranchJump ? nodes.find(x => x.id === n.parentId) : null;
+      const branchLabelHtml = branchParent
+        ? `<span data-chat-branch-parent="${branchParent.id}" data-chat-branch-parent-num="${indexById.get(branchParent.id)}" class="text-[11px] text-cyan-300/85 bg-cyan-950/50 border border-cyan-800/40 rounded px-1.5 py-0.5 truncate max-w-[220px]">↳ 分岐元: #${indexById.get(branchParent.id)} ${escapeHtml(branchParent.title || makeAutoTitle(branchParent.body || '無題'))}</span>`
+        : '';
+
+      const attsHtml = atts.length > 0
+        ? `<div class="mt-2.5 space-y-2">
+            ${atts.map(att => {
+              const isImg = att.type && att.type.startsWith('image/');
+              if (isImg) {
+                return `
+                  <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-2 inline-block max-w-full">
+                    <img src="${att.dataUrl}" alt="${escapeHtml(att.name)}" class="max-h-72 w-auto rounded-xl border border-slate-800" />
+                    <div class="flex items-center justify-between gap-3 text-[11px] text-slate-400 mt-1 px-1">
+                      <span class="truncate max-w-[220px]">${escapeHtml(att.name)}</span>
+                      <a href="${att.dataUrl}" download="${escapeHtml(att.name)}" class="text-cyan-400 hover:underline font-bold shrink-0">保存</a>
+                    </div>
+                  </div>
+                `;
+              }
+              return `
+                <div class="flex items-center justify-between gap-2 bg-slate-950/90 border border-slate-800 rounded-xl px-3 py-2 text-xs max-w-sm">
+                  <span class="truncate text-slate-200">📄 ${escapeHtml(att.name)}</span>
+                  <a href="${att.dataUrl}" download="${escapeHtml(att.name)}" class="text-cyan-400 hover:underline font-bold shrink-0">保存</a>
+                </div>
+              `;
+            }).join('')}
+          </div>`
+        : '';
+
+      const actionBarHtml = buildChatActionBarHtml(n.id, isAI, false);
+
+      if (!isAI) {
+        return `
+          <article data-chat-msg-id="${n.id}" data-chat-role="user" data-chat-msg-active="${isActive ? '1' : '0'}" class="flex flex-col items-end">
+            <div data-chat-surface class="w-full max-w-[94%] sm:max-w-[86%] rounded-[22px] rounded-tr-md ${
+              isActive
+                ? 'bg-sky-950/80 ring-1 ring-cyan-400/55'
+                : 'bg-[#1b273a]'
+            } px-3.5 py-2 transition">
+              <div class="flex items-center gap-2 mb-1 flex-wrap min-w-0">
+                <span class="text-[11px] font-semibold text-sky-300 shrink-0">#${idx + 1} 質問・メモ</span>
+                ${branchLabelHtml}
+                <div data-chat-title-slot class="min-w-0 flex-1 ${n.title ? '' : 'hidden'}">${n.title ? `<span class="text-[12px] font-semibold text-sky-200/90 truncate block selectable-text">${escapeHtml(n.title)}</span>` : ''}</div>
+              </div>
+              <div data-chat-body-slot><div class="chat-body-text selectable-text">${escapeHtml(n.body)}</div></div>
+              ${attsHtml}
+            </div>
+            ${actionBarHtml}
+          </article>
+        `;
+      }
+
+      // Gemini回答（アバター列・重い外枠を排したフル幅オープンレイアウト）
+      return `
+        <article data-chat-msg-id="${n.id}" data-chat-role="ai" data-chat-msg-active="${isActive ? '1' : '0'}" class="w-full border-b border-slate-800/55 pb-2.5">
+          <div data-chat-surface class="w-full px-1.5 sm:px-2.5 py-1.5 transition ${isActive ? 'chat-msg-active' : ''}">
+            <div class="flex items-center gap-1.5 mb-1 flex-wrap min-w-0">
+              <span class="text-cyan-400 text-[13px] leading-none shrink-0">✦</span>
+              <span class="text-[11px] font-mono text-emerald-300/90 shrink-0">#${idx + 1}</span>
+              ${branchLabelHtml}
+              <div data-chat-title-slot class="min-w-0 flex-1"><h3 class="chat-title-text text-slate-100 truncate selectable-text">${escapeHtml(n.title || '無題')}</h3></div>
+            </div>
+            <div data-chat-body-slot><div class="chat-body-text selectable-text">${escapeHtml(n.body)}</div></div>
+            ${attsHtml}
+          </div>
+          <div class="px-1 sm:px-2">${actionBarHtml}</div>
+        </article>
+      `;
+    });
+
+    container.innerHTML = msgsHtml.join('');
+    bindChatActionButtons(container);
+  }
+
+  function shouldUseLod() {
+    return viewMode === 'map' && !inlineEditingId && view.scale < LOD_SCALE_THRESHOLD;
+  }
+
+  function syncLodCanvasSize() {
+    const vp = document.getElementById('canvas-viewport');
+    const canvas = document.getElementById('lod-canvas');
+    if (!vp || !canvas) return null;
+    const rect = vp.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const w = Math.max(1, Math.round(rect.width));
+    const h = Math.max(1, Math.round(rect.height));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const targetW = Math.round(w * dpr);
+    const targetH = Math.round(h * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+    return { canvas, width: w, height: h, dpr };
+  }
+
+  function scheduleLodDraw() {
+    if (lodRafId !== null) return;
+    lodRafId = requestAnimationFrame(() => {
+      lodRafId = null;
+      if (shouldUseLod()) renderLodCanvas();
+    });
+  }
+
+  function drawRoundedRectPath(ctx, x, y, w, h, r) {
+    const radius = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.arcTo(x + w, y, x + w, y + h, radius);
+    ctx.arcTo(x + w, y + h, x, y + h, radius);
+    ctx.arcTo(x, y + h, x, y, radius);
+    ctx.arcTo(x, y, x + w, y, radius);
+    ctx.closePath();
+  }
+
+  function renderLodCanvas() {
+    const sized = syncLodCanvasSize();
+    if (!sized) return;
+    const { canvas, width, height, dpr } = sized;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+
+    const s = view.scale;
+    const tx = view.x;
+    const ty = view.y;
+    const padScreen = 40;
+    const minWX = (-tx - padScreen) / s;
+    const maxWX = (width - tx + padScreen) / s;
+    const minWY = (-ty - padScreen) / s;
+    const maxWY = (height - ty + padScreen) / s;
+
+    const nodeById = new Map();
+    for (let i = 0; i < nodes.length; i++) {
+      nodeById.set(nodes[i].id, nodes[i]);
+    }
+
+    const ancestry = selectedId ? getAncestry(selectedId) : [];
+    const ancestorIds = new Set(ancestry.map(n => n.id));
+    const hitSet = new Set(searchHits);
+    const linkingDescSet = linkingChildId ? getDescendantIds(linkingChildId) : null;
+
+    // 1. 接続線を一括描画（通常線と選択経路線の2パス）
+    const activeEdges = [];
+    ctx.beginPath();
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (!n.parentId) continue;
+      const p = nodeById.get(n.parentId);
+      if (!p) continue;
+
+      const x1 = p.x + getNodeW(p) / 2;
+      const y1 = p.y + getNodeH(p) / 2;
+      const x2 = n.x + getNodeW(n) / 2;
+      const y2 = n.y + getNodeH(n) / 2;
+      const cx = (x1 + x2) / 2 - (y2 - y1) * 0.08;
+      const cy = (y1 + y2) / 2 + (x2 - x1) * 0.08;
+
+      const eMinX = Math.min(x1, x2, cx);
+      const eMaxX = Math.max(x1, x2, cx);
+      const eMinY = Math.min(y1, y2, cy);
+      const eMaxY = Math.max(y1, y2, cy);
+      if (eMaxX < minWX || eMinX > maxWX || eMaxY < minWY || eMinY > maxWY) continue;
+
+      const isActivePath = ancestorIds.has(p.id) && ancestorIds.has(n.id);
+      if (isActivePath) {
+        activeEdges.push([x1, y1, cx, cy, x2, y2]);
+      } else {
+        ctx.moveTo(x1 * s + tx, y1 * s + ty);
+        ctx.quadraticCurveTo(cx * s + tx, cy * s + ty, x2 * s + tx, y2 * s + ty);
+      }
+    }
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = Math.max(0.75, 2.5 * s);
+    ctx.setLineDash([]);
+    ctx.stroke();
+
+    if (activeEdges.length > 0) {
+      ctx.beginPath();
+      for (let i = 0; i < activeEdges.length; i++) {
+        const [x1, y1, cx, cy, x2, y2] = activeEdges[i];
+        ctx.moveTo(x1 * s + tx, y1 * s + ty);
+        ctx.quadraticCurveTo(cx * s + tx, cy * s + ty, x2 * s + tx, y2 * s + ty);
+      }
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = Math.max(1.5, 4 * s);
+      ctx.stroke();
+    }
+
+    // 2. ノード矩形を一括描画
+    const useRound = s >= 0.14;
+    const drawTitle = s >= 0.13;
+    if (drawTitle) {
+      ctx.font = '600 10px Inter, "Noto Sans JP", sans-serif';
+      ctx.textBaseline = 'top';
+    }
+
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      const nw = getNodeW(n);
+      const nh = getNodeH(n);
+      if (n.x + nw < minWX || n.x > maxWX || n.y + nh < minWY || n.y > maxWY) continue;
+
+      const sx = n.x * s + tx;
+      const sy = n.y * s + ty;
+      const sw = Math.max(2, nw * s);
+      const sh = Math.max(2, nh * s);
+
+      const isAI = n.role === 'ai';
+      const isSelected = n.id === selectedId;
+      const isAncestor = !isSelected && ancestorIds.has(n.id);
+      const isHit = hitSet.has(n.id);
+      const isLinkingSource = linkingChildId && n.id === linkingChildId;
+      const isLinkCandidate = linkingChildId && linkingDescSet && !linkingDescSet.has(n.id);
+
+      let strokeColor = isAI ? 'rgba(16, 185, 129, 0.6)' : 'rgba(14, 165, 233, 0.65)';
+      let lineW = Math.max(0.75, 2 * s);
+      let alpha = 1;
+      let dashed = false;
+
+      if (isLinkingSource) {
+        strokeColor = '#6366f1';
+        lineW = Math.max(2, 4 * s);
+      } else if (isLinkCandidate) {
+        strokeColor = '#38bdf8';
+        lineW = Math.max(1.5, 2.5 * s);
+        dashed = true;
+      } else if (isSelected) {
+        strokeColor = '#22d3ee';
+        lineW = Math.max(2, 3 * s);
+      } else if (isHit) {
+        strokeColor = '#f59e0b';
+        lineW = Math.max(2, 3 * s);
+      } else if (isAncestor) {
+        strokeColor = '#34d399';
+        lineW = Math.max(1.5, 2 * s);
+      } else if (selectedId) {
+        alpha = 0.74;
+      }
+
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = isAI ? '#0f1f27' : '#0f1b33';
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = lineW;
+      ctx.setLineDash(dashed ? [4, 3] : []);
+
+      if (useRound && sw >= 14 && sh >= 12) {
+        drawRoundedRectPath(ctx, sx, sy, sw, sh, Math.min(8, 16 * s));
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillRect(sx, sy, sw, sh);
+        if (sw >= 4 && sh >= 4) ctx.strokeRect(sx, sy, sw, sh);
+      }
+
+      if (drawTitle && sw >= 54 && sh >= 24) {
+        const title = String(n.title || '無題');
+        const maxChars = Math.max(2, Math.floor((sw - 10) / 10));
+        const label = title.length > maxChars ? title.slice(0, maxChars - 1) + '…' : title;
+        ctx.fillStyle = isSelected ? '#e0f2fe' : '#cbd5e1';
+        ctx.fillText(label, sx + 5, sy + 5, Math.max(10, sw - 10));
+      }
+    }
+
+    ctx.globalAlpha = 1;
+    ctx.setLineDash([]);
+  }
+
+  function findNodeAtClientPoint(clientX, clientY) {
+    const vp = document.getElementById('canvas-viewport');
+    if (!vp) return null;
+    const rect = vp.getBoundingClientRect();
+    const wx = (clientX - rect.left - view.x) / view.scale;
+    const wy = (clientY - rect.top - view.y) / view.scale;
+    for (let i = nodes.length - 1; i >= 0; i--) {
+      const n = nodes[i];
+      if (wx >= n.x && wx <= n.x + getNodeW(n) && wy >= n.y && wy <= n.y + getNodeH(n)) {
+        return n;
+      }
+    }
+    return null;
+  }
+
   function applyTransform() {
+    const vp = document.getElementById('canvas-viewport');
     const world = document.getElementById('canvas-world');
-    world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
-    document.getElementById('zoom-level-label').textContent = Math.round(view.scale * 100) + '%';
+    const label = document.getElementById('zoom-level-label');
+    if (label) label.textContent = Math.round(view.scale * 100) + '%';
+
+    const nextLod = shouldUseLod();
+    const changedMode = nextLod !== isLodMode;
+    isLodMode = nextLod;
+
+    if (vp) vp.classList.toggle('is-lod-mode', isLodMode);
+
+    if (isLodMode) {
+      scheduleLodDraw();
+    } else {
+      if (changedMode && domDirtyInLod) {
+        const ancestry = selectedId ? getAncestry(selectedId) : [];
+        const ancestorIds = new Set(ancestry.map(n => n.id));
+        const hitSet = new Set(searchHits);
+        renderEdges(ancestorIds);
+        renderNodes(ancestorIds, hitSet);
+        domDirtyInLod = false;
+      }
+      if (world) {
+        world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+      }
+    }
   }
 
   function renderAll() {
     document.getElementById('node-count-badge').textContent = `${nodes.length}件`;
-    const ancestry = selectedId ? getAncestry(selectedId) : [];
-    const ancestorIds = new Set(ancestry.map(n => n.id));
-    const hitSet = new Set(searchHits);
+    if (viewMode === 'chat') {
+      renderChatView();
+    } else {
+      const ancestry = selectedId ? getAncestry(selectedId) : [];
+      const ancestorIds = new Set(ancestry.map(n => n.id));
+      const hitSet = new Set(searchHits);
+      renderAncestrySidebar(ancestry);
 
-    renderEdges(ancestorIds);
-    renderNodes(ancestorIds, hitSet);
-    renderAncestrySidebar(ancestry);
+      if (shouldUseLod()) {
+        domDirtyInLod = true;
+        applyTransform();
+      } else {
+        domDirtyInLod = false;
+        renderEdges(ancestorIds);
+        renderNodes(ancestorIds, hitSet);
+        applyTransform();
+      }
+    }
     if (drawerOpen) renderHistoryDrawer();
-    applyTransform();
   }
 
   function renderEdges(ancestorIds) {
+    if (shouldUseLod()) {
+      domDirtyInLod = true;
+      scheduleLodDraw();
+      return;
+    }
     const svg = document.getElementById('edges-layer');
-    let html = '';
-    nodes.forEach(n => {
-      if (!n.parentId) return;
-      const p = nodes.find(item => item.id === n.parentId);
-      if (!p) return;
+    const nodeById = new Map();
+    for (let i = 0; i < nodes.length; i++) nodeById.set(nodes[i].id, nodes[i]);
+
+    const paths = [];
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (!n.parentId) continue;
+      const p = nodeById.get(n.parentId);
+      if (!p) continue;
 
       const x1 = p.x + getNodeW(p) / 2;
       const y1 = p.y + getNodeH(p) / 2;
@@ -1724,9 +3348,9 @@
       const width = isActivePath ? 4 : 2.5;
       const cls = isActivePath ? 'edge-active' : '';
 
-      html += `<path d="M ${x1} ${y1} Q ${mx + nx} ${my + ny}, ${x2} ${y2}" fill="none" stroke="${stroke}" stroke-width="${width}" class="${cls}" />`;
-    });
-    svg.innerHTML = html;
+      paths.push(`<path d="M ${x1} ${y1} Q ${mx + nx} ${my + ny}, ${x2} ${y2}" fill="none" stroke="${stroke}" stroke-width="${width}" class="${cls}" />`);
+    }
+    svg.innerHTML = paths.join('');
   }
 
   function createResizeHandlesHtml() {
@@ -2039,8 +3663,15 @@
   function updateSelectionVisualsOnly() {
     const ancestry = selectedId ? getAncestry(selectedId) : [];
     const ancestorIds = new Set(ancestry.map(n => n.id));
-    const hitSet = new Set(searchHits);
+    renderAncestrySidebar(ancestry);
 
+    if (shouldUseLod()) {
+      domDirtyInLod = true;
+      scheduleLodDraw();
+      return;
+    }
+
+    const hitSet = new Set(searchHits);
     document.querySelectorAll('#nodes-layer .node-card').forEach(el => {
       const id = el.dataset.nodeId;
       if (id === inlineEditingId) return;
@@ -2053,7 +3684,6 @@
     });
 
     renderEdges(ancestorIds);
-    renderAncestrySidebar(ancestry);
   }
 
   function renderAncestrySidebar(ancestry) {
@@ -2124,10 +3754,18 @@
 
     document.getElementById('detail-edit-title').value = n.title;
     document.getElementById('detail-edit-body').value = n.body;
+    const detailLinkBtn = document.getElementById('btn-detail-link');
     const detailUnlinkBtn = document.getElementById('btn-detail-unlink');
-    if (detailUnlinkBtn) {
-      if (n.parentId) detailUnlinkBtn.classList.remove('hidden');
-      else detailUnlinkBtn.classList.add('hidden');
+    if (viewMode === 'map') {
+      if (detailLinkBtn) detailLinkBtn.classList.remove('hidden');
+      if (detailUnlinkBtn) {
+        if (n.parentId) detailUnlinkBtn.classList.remove('hidden');
+        else detailUnlinkBtn.classList.add('hidden');
+      }
+    } else {
+      // 親とつなぐ／解除はマップ表示時のみ選択可能
+      if (detailLinkBtn) detailLinkBtn.classList.add('hidden');
+      if (detailUnlinkBtn) detailUnlinkBtn.classList.add('hidden');
     }
 
     renderDetailAttachments(n);
@@ -2231,6 +3869,7 @@
 
       if (activePointers.size === 2) {
         cancelPressContext();
+        lodPointerDown = null;
         isPanning = false;
         const info = getPinchInfo();
         lastPinchDist = info.dist;
@@ -2241,9 +3880,34 @@
       isPanning = true;
       panStart.x = e.clientX - view.x;
       panStart.y = e.clientY - view.y;
+      if (isLodMode && activePointers.size === 1) {
+        lodPointerDown = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now() };
+      } else {
+        lodPointerDown = null;
+      }
     });
 
     window.addEventListener('pointermove', (e) => {
+      // ドロワー内フォルダ移動ドラッグ（最優先）
+      if (drawerDragContext && drawerDragContext.pointerId === e.pointerId) {
+        drawerDragContext.lastClientX = e.clientX;
+        drawerDragContext.lastClientY = e.clientY;
+        if (drawerDragContext.isDragging) {
+          if (e.cancelable) e.preventDefault();
+          updateDrawerDropTargetAtPoint(e.clientX, e.clientY);
+          return;
+        }
+        if (!drawerDragContext.cancelledForScroll) {
+          const dist = Math.hypot(e.clientX - drawerDragContext.startX, e.clientY - drawerDragContext.startY);
+          if (dist > 8) {
+            drawerDragContext.cancelledForScroll = true;
+            clearTimeout(drawerDragContext.timerId);
+          }
+        }
+        return;
+      }
+      if (viewMode !== 'map') return;
+
       if (activePointers.has(e.pointerId)) {
         activePointers.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
       }
@@ -2353,6 +4017,45 @@
     });
 
     const handlePointerEnd = async (e) => {
+      if (drawerDragContext && drawerDragContext.pointerId === e.pointerId) {
+        await finalizeDrawerDrop();
+        return;
+      }
+      if (lodPointerDown && lodPointerDown.pointerId === e.pointerId) {
+        const down = lodPointerDown;
+        lodPointerDown = null;
+        if (e.type === 'pointerup' && isLodMode) {
+          const dist = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+          const dt = Date.now() - down.t;
+          if (dist <= 8 && dt < 500) {
+            const hit = findNodeAtClientPoint(e.clientX, e.clientY);
+            if (hit) {
+              if (linkingChildId) {
+                await completeLinkToParent(linkingChildId, hit.id);
+              } else {
+                const now = Date.now();
+                if (
+                  lastLodTap.nodeId === hit.id &&
+                  now - lastLodTap.time < 380 &&
+                  Math.hypot(e.clientX - lastLodTap.x, e.clientY - lastLodTap.y) < 40
+                ) {
+                  lastLodTap = { nodeId: null, time: 0, x: 0, y: 0 };
+                  view.scale = 0.65;
+                  selectedId = hit.id;
+                  centerOnNode(hit);
+                  updateSelectionVisualsOnly();
+                } else {
+                  lastLodTap = { nodeId: hit.id, time: now, x: e.clientX, y: e.clientY };
+                  selectedId = hit.id;
+                  updateSelectionVisualsOnly();
+                }
+              }
+            } else {
+              lastLodTap = { nodeId: null, time: 0, x: 0, y: 0 };
+            }
+          }
+        }
+      }
       activePointers.delete(e.pointerId);
       if (activePointers.size < 2) {
         lastPinchDist = null;
@@ -2422,6 +4125,7 @@
     window.addEventListener('pointercancel', handlePointerEnd);
 
     vp.addEventListener('wheel', (e) => {
+      if (viewMode !== 'map') return;
       e.preventDefault();
       const factor = e.deltaY < 0 ? 1.1 : 0.9;
       const newScale = Math.min(Math.max(view.scale * factor, 0.08), 2.5);
@@ -2460,12 +4164,31 @@
     document.getElementById('btn-fit-view').addEventListener('click', fitToScreen);
     document.getElementById('btn-auto-layout').addEventListener('click', autoLayoutSelectedTreeOnly);
 
-    document.getElementById('btn-toggle-drawer').addEventListener('click', () => {
+    document.getElementById('btn-toggle-drawer').addEventListener('click', async () => {
+      if (chatEditingNodeId) await finishChatEdit(false);
       if (drawerOpen) closeHistoryDrawer();
       else openHistoryDrawer();
     });
     document.getElementById('btn-close-drawer').addEventListener('click', closeHistoryDrawer);
     document.getElementById('history-drawer-backdrop').addEventListener('click', closeHistoryDrawer);
+
+    document.getElementById('btn-mode-map').addEventListener('click', async () => {
+      await setViewMode('map');
+      closeHistoryDrawer();
+    });
+    document.getElementById('btn-mode-chat').addEventListener('click', async () => {
+      await setViewMode('chat');
+      closeHistoryDrawer();
+    });
+
+    document.getElementById('btn-drawer-expand-all').addEventListener('click', () => {
+      nodes.forEach(n => expandedFolderIds.add(n.id));
+      renderHistoryDrawer();
+    });
+    document.getElementById('btn-drawer-collapse-all').addEventListener('click', () => {
+      expandedFolderIds.clear();
+      renderHistoryDrawer();
+    });
 
     const drawerSearchInput = document.getElementById('drawer-search-input');
     const drawerSearchClear = document.getElementById('btn-drawer-search-clear');
@@ -2482,9 +4205,313 @@
       renderHistoryDrawer();
     });
 
+    // チャットビュー：横スクロール周回ボタン & オーバースクロール周回
+    document.getElementById('btn-chat-prev-card').addEventListener('click', () => cycleConnectedCard(-1));
+    document.getElementById('btn-chat-next-card').addEventListener('click', () => cycleConnectedCard(1));
+
+    // 横スクロールバー自体の端っこ到達後の追加スワイプで最初/最後へ周回
+    const chatStripEl = document.getElementById('chat-connected-strip');
+    let stripTouchStartX = null;
+    let stripWasAtRightEnd = false;
+    let stripWasAtLeftEnd = false;
+    chatStripEl.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      stripTouchStartX = e.touches[0].clientX;
+      stripWasAtRightEnd = (chatStripEl.scrollLeft + chatStripEl.clientWidth >= chatStripEl.scrollWidth - 4);
+      stripWasAtLeftEnd = (chatStripEl.scrollLeft <= 4);
+    }, { passive: true });
+    chatStripEl.addEventListener('touchend', async (e) => {
+      if (stripTouchStartX === null || !e.changedTouches.length) return;
+      const dx = e.changedTouches[0].clientX - stripTouchStartX;
+      stripTouchStartX = null;
+      const connected = getConnectedTreeNodes(selectedId);
+      if (connected.length <= 1) return;
+      if (stripWasAtRightEnd && dx < -55) {
+        await moveChatSelection(connected[0].id, { scroll: true, behavior: 'smooth' });
+        showToast('端まで来たため最初のカード（#1）に戻りました');
+      } else if (stripWasAtLeftEnd && dx > 55) {
+        await moveChatSelection(connected[connected.length - 1].id, { scroll: true, behavior: 'smooth' });
+        showToast(`最後のカード（#${connected.length}）へ移動しました`);
+      }
+    }, { passive: true });
+
+    // チャット会話エリアの左右スワイプでも周回移動
+    const chatScrollEl = document.getElementById('chat-messages-scroll');
+    let chatSwipeStart = null;
+    chatScrollEl.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1 || chatEditingNodeId) {
+        chatSwipeStart = null;
+        return;
+      }
+      if (e.target.closest('input, textarea, button, a')) {
+        chatSwipeStart = null;
+        return;
+      }
+      chatSwipeStart = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
+    }, { passive: true });
+    chatScrollEl.addEventListener('touchend', (e) => {
+      if (!chatSwipeStart || !e.changedTouches.length) return;
+      const dx = e.changedTouches[0].clientX - chatSwipeStart.x;
+      const dy = e.changedTouches[0].clientY - chatSwipeStart.y;
+      const dt = Date.now() - chatSwipeStart.t;
+      chatSwipeStart = null;
+      if (dt < 700 && Math.abs(dx) > 75 && Math.abs(dx) > Math.abs(dy) * 1.8) {
+        if (dx < 0) cycleConnectedCard(1);
+        else cycleConnectedCard(-1);
+      }
+    }, { passive: true });
+
+    // チャット内：1回タップで無音選択、2回タップ（ダブルタップ）で画面切替なしのままその場編集
+    // ※ 通常のドラッグ/長押しによる範囲選択は維持し、2回タップ編集時のみテキスト選択を抑止する
+    const chatContainerEl = document.getElementById('chat-messages-container');
+    chatContainerEl.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.target.closest('button, a, input, textarea, label, img')) {
+        chatPointerDown = null;
+        return;
+      }
+      const article = e.target.closest('article[data-chat-msg-id]');
+      if (!article) {
+        chatPointerDown = null;
+        return;
+      }
+      const nodeId = article.getAttribute('data-chat-msg-id');
+      const now = Date.now();
+      const tapGap = now - lastChatTap.time;
+      const isSecondTapCandidate = (
+        chatEditingNodeId !== nodeId &&
+        lastChatTap.nodeId === nodeId &&
+        tapGap >= 40 &&
+        tapGap < 380 &&
+        Math.hypot(e.clientX - lastChatTap.x, e.clientY - lastChatTap.y) < 42
+      );
+      if (isSecondTapCandidate) {
+        applyChatSuppressSelect(520);
+        clearTextSelection();
+        if (e.pointerType === 'mouse') {
+          e.preventDefault();
+        }
+      }
+      chatPointerDown = {
+        nodeId,
+        field: e.target.closest('[data-chat-title-slot]') ? 'title' : 'body',
+        x: e.clientX,
+        y: e.clientY,
+        t: now,
+        isSecondTap: isSecondTapCandidate
+      };
+    });
+
+    chatContainerEl.addEventListener('pointermove', (e) => {
+      if (!chatPointerDown) return;
+      if (Math.hypot(e.clientX - chatPointerDown.x, e.clientY - chatPointerDown.y) > 10) {
+        chatPointerDown = null;
+        if (!chatEditingNodeId) releaseChatSuppressSelect();
+      }
+    });
+
+    chatContainerEl.addEventListener('pointercancel', () => {
+      chatPointerDown = null;
+      if (!chatEditingNodeId) releaseChatSuppressSelect();
+    });
+
+    chatContainerEl.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      if (e.target.closest('button, a, input, textarea, label, img')) return;
+      if (e.detail >= 2 || Date.now() < suppressChatSelectUntil) {
+        e.preventDefault();
+        clearTextSelection();
+      }
+    });
+
+    chatContainerEl.addEventListener('selectstart', (e) => {
+      if (e.target.closest('input, textarea')) return;
+      if (Date.now() < suppressChatSelectUntil || (chatPointerDown && chatPointerDown.isSecondTap)) {
+        e.preventDefault();
+      }
+    });
+
+    chatContainerEl.addEventListener('dblclick', (e) => {
+      if (e.target.closest('button, a, label, img')) return;
+      const inEditor = Boolean(e.target.closest('input, textarea'));
+      if (Date.now() < suppressChatSelectUntil || !inEditor) {
+        e.preventDefault();
+        clearTextSelection({ onlyNonEditor: inEditor });
+      }
+    });
+
+    chatContainerEl.addEventListener('touchend', (e) => {
+      if (!e.changedTouches || e.changedTouches.length !== 1) return;
+      // 同一タップの pointerup → touchend 順で誤発火しないよう、pointerdown 時点で2回目判定された時だけ処理
+      if (!chatPointerDown || !chatPointerDown.isSecondTap) return;
+      if (e.target.closest('button, a, input, textarea, label, img')) return;
+      const down = chatPointerDown;
+      if (chatEditingNodeId === down.nodeId) return;
+      const t = e.changedTouches[0];
+      if (Math.hypot(t.clientX - down.x, t.clientY - down.y) > 10) return;
+      if (Date.now() - down.t > 500) return;
+      if (e.cancelable) {
+        applyChatSuppressSelect(520);
+        clearTextSelection();
+        e.preventDefault();
+        lastChatTap = { nodeId: null, field: 'body', time: 0, x: 0, y: 0 };
+        chatPointerDown = null;
+        startChatEdit(down.nodeId, down.field);
+      }
+    }, { passive: false });
+
+    chatContainerEl.addEventListener('pointerup', (e) => {
+      if (!chatPointerDown) return;
+      const down = chatPointerDown;
+      chatPointerDown = null;
+      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) {
+        if (!chatEditingNodeId) releaseChatSuppressSelect();
+        return;
+      }
+      if (chatEditingNodeId === down.nodeId) return;
+
+      const now = Date.now();
+      if (down.t && (now - down.t) > 500) {
+        if (!chatEditingNodeId) releaseChatSuppressSelect();
+        return;
+      }
+      if (down.isSecondTap) {
+        lastChatTap = { nodeId: null, field: 'body', time: 0, x: 0, y: 0 };
+        applyChatSuppressSelect(520);
+        clearTextSelection();
+        startChatEdit(down.nodeId, down.field);
+      } else {
+        if (!chatEditingNodeId) releaseChatSuppressSelect();
+        lastChatTap = { nodeId: down.nodeId, field: down.field, time: now, x: e.clientX, y: e.clientY };
+        moveChatSelection(down.nodeId, { scroll: false });
+      }
+    });
+
+    // 編集中のカード外をタップしたらその場で自動保存・確定
+    document.addEventListener('pointerdown', (e) => {
+      if (!chatEditingNodeId) return;
+      if (e.target.closest(`article[data-chat-msg-id="${chatEditingNodeId}"]`)) return;
+      if (e.target.closest('[data-chat-strip-id], [data-chat-wrap-start], #btn-chat-prev-card, #btn-chat-next-card')) return;
+      finishChatEdit(false);
+    });
+
+    // 下部チャット入力欄を文字数に応じて1行〜max-h-36で自動伸縮
+    const chatPasteInputEl = document.getElementById('chat-paste-input');
+    chatPasteInputEl.addEventListener('input', () => {
+      chatPasteInputEl.style.height = 'auto';
+      chatPasteInputEl.style.height = `${Math.min(chatPasteInputEl.scrollHeight, 144)}px`;
+    });
+
+    // チャット下部入力欄：役割切替・添付・送信・新規テーマ解除
+    document.getElementById('btn-chat-cancel-new-root').addEventListener('click', () => {
+      setChatNewRootMode(false);
+    });
+    document.getElementById('chat-role-btn-ai').addEventListener('click', () => {
+      chatRole = 'ai';
+      document.getElementById('chat-role-btn-ai').className = 'px-2 py-0.5 rounded-lg bg-emerald-600 text-white font-bold transition';
+      document.getElementById('chat-role-btn-user').className = 'px-2 py-0.5 rounded-lg text-slate-400 hover:text-white font-bold transition';
+    });
+    document.getElementById('chat-role-btn-user').addEventListener('click', () => {
+      chatRole = 'user';
+      document.getElementById('chat-role-btn-user').className = 'px-2 py-0.5 rounded-lg bg-sky-600 text-white font-bold transition';
+      document.getElementById('chat-role-btn-ai').className = 'px-2 py-0.5 rounded-lg text-slate-400 hover:text-white font-bold transition';
+    });
+    document.getElementById('chat-input-attach-file').addEventListener('change', async (e) => {
+      const added = await readFilesAsAttachments(e.target.files);
+      chatPendingAttachments.push(...added);
+      renderChatPendingAttachments();
+      e.target.value = '';
+      if (added.length > 0) showToast(`${added.length}件のファイルを添付しました`);
+    });
+    document.getElementById('chat-paste-input').addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        document.getElementById('chat-input-form').requestSubmit();
+      }
+    });
+    document.getElementById('chat-input-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (chatEditingNodeId) await finishChatEdit(false);
+      const input = document.getElementById('chat-paste-input');
+      const raw = input.value.trim();
+      if (!raw && chatPendingAttachments.length === 0) return;
+
+      pushUndoSnapshot();
+      const contentText = raw || '（添付ファイルのみ）';
+      const autoSplit = document.getElementById('chat-chk-auto-split').checked;
+      const parent = (!chatNewRootMode && selectedId) ? nodes.find(n => n.id === selectedId) : null;
+      const parts = autoSplit
+        ? parseStructuredSections(contentText, chatRole)
+        : [{ role: chatRole, title: makeAutoTitle(contentText), body: contentText }];
+
+      let lastCreatedId = null;
+
+      if (parent) {
+        parts.forEach((part, idx) => {
+          const created = normalizeNode({
+            id: uid(),
+            parentId: parent.id,
+            role: part.role || chatRole,
+            title: part.title,
+            body: part.body,
+            attachments: idx === 0 ? [...chatPendingAttachments] : [],
+            x: parent.x,
+            y: parent.y,
+            w: DEFAULT_NODE_W,
+            h: DEFAULT_NODE_H
+          });
+          nodes.push(created);
+          lastCreatedId = created.id;
+        });
+        expandedFolderIds.add(parent.id);
+        arrangeSubtreeCompactAroundAnchor(parent);
+      } else {
+        let firstRootNode = null;
+        parts.forEach((part, idx) => {
+          const spot = findNearbySpotForIndependentNode(DEFAULT_NODE_W, DEFAULT_NODE_H);
+          const created = normalizeNode({
+            id: uid(),
+            parentId: idx === 0 ? null : firstRootNode.id,
+            role: part.role || chatRole,
+            title: part.title,
+            body: part.body,
+            attachments: idx === 0 ? [...chatPendingAttachments] : [],
+            x: spot.x,
+            y: spot.y,
+            w: DEFAULT_NODE_W,
+            h: DEFAULT_NODE_H
+          });
+          nodes.push(created);
+          if (idx === 0) firstRootNode = created;
+          lastCreatedId = created.id;
+        });
+        if (firstRootNode && parts.length > 1) {
+          expandedFolderIds.add(firstRootNode.id);
+          arrangeSubtreeCompactAroundAnchor(firstRootNode);
+        }
+      }
+
+      input.value = '';
+      input.style.height = 'auto';
+      chatPendingAttachments = [];
+      renderChatPendingAttachments();
+      setChatNewRootMode(false);
+
+      if (lastCreatedId) selectedId = lastCreatedId;
+      await save();
+      renderAll();
+      requestAnimationFrame(() => scrollChatActiveCardIntoView());
+      showToast(parts.length > 1 ? `見出しごとに${parts.length}件へ分岐して追加しました` : '追加しました');
+    });
+
     document.getElementById('btn-new-root').addEventListener('click', async () => {
       if (inlineEditingId) await finishInlineEdit(false);
-      openContextSheet('new_root', true);
+      if (chatEditingNodeId) await finishChatEdit(false);
+      if (viewMode === 'chat') {
+        setChatNewRootMode(true);
+      } else {
+        openContextSheet('new_root', true);
+      }
     });
 
     document.getElementById('btn-close-sheet').addEventListener('click', () => {
@@ -2795,7 +4822,8 @@
     });
 
     // 保存・管理モーダル（JSON統合マージ＆プロンプトコピー）
-    document.getElementById('btn-open-backup').addEventListener('click', () => {
+    document.getElementById('btn-open-backup').addEventListener('click', async () => {
+      if (chatEditingNodeId) await finishChatEdit(false);
       const selNode = selectedId ? nodes.find(n => n.id === selectedId) : null;
       const lbl = document.getElementById('merge-target-label');
       lbl.textContent = selNode
@@ -2865,6 +4893,7 @@
           const imported = JSON.parse(reader.result);
           if (Array.isArray(imported)) {
             if (inlineEditingId) await finishInlineEdit(false);
+            if (chatEditingNodeId) await finishChatEdit(false);
             pushUndoSnapshot();
             nodes = imported.map(normalizeNode);
             selectedId = nodes[0]?.id || null;
@@ -2883,6 +4912,7 @@
     });
     document.getElementById('btn-reset-demo').addEventListener('click', async () => {
       if (inlineEditingId) await finishInlineEdit(false);
+      if (chatEditingNodeId) await finishChatEdit(false);
       pushUndoSnapshot();
       nodes = JSON.parse(JSON.stringify(DEFAULT_NODES)).map(normalizeNode);
       selectedId = nodes[nodes.length - 1].id;
@@ -2893,6 +4923,7 @@
     });
     document.getElementById('btn-clear-all').addEventListener('click', async () => {
       if (inlineEditingId) await finishInlineEdit(false);
+      if (chatEditingNodeId) await finishChatEdit(false);
       pushUndoSnapshot();
       nodes = [];
       selectedId = null;
@@ -2901,6 +4932,16 @@
       document.getElementById('btn-close-backup').click();
       showToast('全データを消去しました（戻すボタンで復元可）');
     });
+
+    window.addEventListener('resize', () => {
+      if (shouldUseLod()) scheduleLodDraw();
+    });
+    if (window.ResizeObserver) {
+      const lodResizeObs = new ResizeObserver(() => {
+        if (shouldUseLod()) scheduleLodDraw();
+      });
+      lodResizeObs.observe(vp);
+    }
   }
 
   function escapeHtml(str) {
